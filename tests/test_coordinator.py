@@ -53,3 +53,38 @@ async def test_stale_data_raises_repair_issue_and_recovery_clears_it(hass, confi
     coordinator._next_ble_retry_at = 0
     await coordinator._async_update_data()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_advertisement_ends_cooldown_early(hass, config_entry, mock_client, advertisement_callbacks):
+    coordinator = await make_coordinator(hass, config_entry, mock_client)
+    (callback, matcher), = advertisement_callbacks
+    assert matcher["address"] == "AA:BB:CC:DD:EE:FF"
+
+    mock_client.read_state.side_effect = TimeoutError("gone")
+    with patch.object(coordinator_module.asyncio, "sleep"):
+        await coordinator._async_update_data()
+    assert coordinator._next_ble_retry_at > 0
+
+    mock_client.read_state.side_effect = None
+    calls = mock_client.read_state.await_count
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        callback(None, None)
+        await hass.async_block_till_done()
+    assert coordinator._next_ble_retry_at == 0
+    refresh.assert_called_once()
+    assert mock_client.read_state.await_count == calls
+
+
+async def test_advertisement_outside_cooldown_is_ignored(hass, config_entry, mock_client, advertisement_callbacks):
+    coordinator = await make_coordinator(hass, config_entry, mock_client)
+    (callback, _), = advertisement_callbacks
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        callback(None, None)
+    refresh.assert_not_called()
+
+
+async def test_unload_closes_connection_and_stops_tracking(hass, config_entry, mock_client, advertisement_callbacks):
+    await make_coordinator(hass, config_entry, mock_client)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    mock_client.disconnect.assert_awaited()
+    assert advertisement_callbacks == []

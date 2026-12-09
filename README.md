@@ -90,3 +90,7 @@ Current 0.1.x status:
 - Max power write: tested
 - Options flow: tested
 - Long-term Bluetooth stability: under observation
+
+## Diagnostics
+
+**Settings → Devices & services → Aquael Heater → ⋮ → Download diagnostics** contains the current state, the number of Bluetooth connections opened since start and the raw status characteristic of the heater (Bluetooth addresses redacted). Please attach it to bug reports.

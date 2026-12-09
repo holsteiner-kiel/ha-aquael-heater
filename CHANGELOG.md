@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+### Changed
+- Bluetooth operations share one connection that stays open for 15 seconds after the last operation. A setting change and its verification now use a single connection instead of up to four, and the connection is still released between polls so it does not occupy a Bluetooth proxy slot.
+- Connection retries pick the best currently reachable adapter or proxy.
+- A failed operation closes the connection so the next attempt starts clean.
+- When the heater advertises again during a retry cooldown, the integration reconnects immediately instead of waiting up to 10 minutes.
+- Unloading the integration closes the Bluetooth connection right away.
+
+### Diagnostics
+- The diagnostics download now includes the current state, the number of Bluetooth connections opened and the raw content of the heater's status characteristic (addresses redacted). This helps evaluate whether that single read can replace the current eleven reads per poll.
+
 ## 0.2.3
 
 ### Fixed

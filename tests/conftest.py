@@ -38,6 +38,22 @@ def skip_bluetooth_dependencies(hass):
     yield
 
 
+@pytest.fixture(autouse=True)
+def advertisement_callbacks():
+    """Capture the coordinator's Bluetooth advertisement callback."""
+    callbacks = []
+
+    def register(hass, callback, matcher, mode):
+        callbacks.append((callback, matcher))
+        return lambda: callbacks.remove((callback, matcher))
+
+    with patch(
+        "custom_components.aquael_heater.coordinator.bluetooth.async_register_callback",
+        side_effect=register,
+    ):
+        yield callbacks
+
+
 @pytest.fixture
 def config_entry(hass) -> MockConfigEntry:
     entry = MockConfigEntry(
@@ -59,4 +75,6 @@ def mock_client():
     ) as client_class:
         client = client_class.return_value
         client.read_state = AsyncMock(return_value=dict(SAMPLE_STATE))
+        client.read_status_json = AsyncMock(return_value='{"mac": "AA:BB:CC:DD:EE:FF", "t": 25.2}')
+        client.connections_opened = 1
         yield client

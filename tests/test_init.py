@@ -69,3 +69,14 @@ async def test_diagnostics_do_not_expose_address(hass, config_entry, mock_client
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert "AA:BB" not in str(diagnostics)
     assert diagnostics["entry"]["address_configured"] is True
+    assert diagnostics["status_characteristic"] == {"raw": '{"mac": "**REDACTED**", "t": 25.2}', "error": None}
+    assert diagnostics["state"]["mode"] == "day_night"
+
+
+async def test_diagnostics_survive_status_read_failure(hass, config_entry, mock_client):
+    from custom_components.aquael_heater.diagnostics import async_get_config_entry_diagnostics
+
+    await setup(hass, config_entry)
+    mock_client.read_status_json.side_effect = TimeoutError
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["status_characteristic"] == {"raw": None, "error": "TimeoutError"}

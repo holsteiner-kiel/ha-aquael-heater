@@ -7,8 +7,9 @@ import logging
 import time
 from typing import Any
 
+from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -44,6 +45,36 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=DOMAIN,
             update_interval=timedelta(seconds=poll_interval),
         )
+
+    @callback
+    def async_start_advertisement_tracking(self) -> None:
+        """Retry immediately when the heater advertises again during a cooldown."""
+        self.config_entry.async_on_unload(
+            bluetooth.async_register_callback(
+                self.hass,
+                self._async_on_advertisement,
+                bluetooth.BluetoothCallbackMatcher(
+                    address=self.config_entry.data[CONF_ADDRESS], connectable=True,
+                ),
+                bluetooth.BluetoothScanningMode.PASSIVE,
+            )
+        )
+
+    @callback
+    def _async_on_advertisement(
+        self,
+        service_info: bluetooth.BluetoothServiceInfoBleak,
+        change: bluetooth.BluetoothChange,
+    ) -> None:
+        if time.monotonic() >= self._next_ble_retry_at:
+            return
+        _LOGGER.debug("Aquael Heater advertises again; ending retry cooldown early")
+        self._next_ble_retry_at = 0.0
+        self.hass.async_create_task(self.async_request_refresh())
+
+    async def async_shutdown(self) -> None:
+        await super().async_shutdown()
+        await self.client.disconnect()
 
     @property
     def data_is_stale(self) -> bool:
