@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Aquael Heater",
-        "description": "Select a discovered Aquael Flow Heater BT or enter the BLE address manually.",
+        "description": "Select a discovered Aquael heater (Flow Heater BT or Ultra Heater BT) or enter the BLE address manually.",
         "data": {
           "device": "Device"
         }
@@ -15,9 +15,10 @@
       },
       "manual": {
         "title": "Aquael Heater",
-        "description": "Enter the BLE address of your Aquael Flow Heater BT.",
+        "description": "Enter the BLE address and select the model of your Aquael heater.",
         "data": {
-          "address": "BLE address"
+          "address": "BLE address",
+          "model": "Heater model"
         }
       }
     },

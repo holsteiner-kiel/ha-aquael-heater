@@ -14,7 +14,14 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .ble import AquaelBluetoothClient
-from .const import CONF_ADDRESS, CONF_POLL_INTERVAL, DEFAULT_NAME, DEFAULT_POLL_INTERVAL, DOMAIN
+from .const import (
+    CONF_ADDRESS,
+    CONF_MODEL,
+    CONF_POLL_INTERVAL,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+    MODEL_FLOW,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +39,10 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.entry = entry
-        self.client = AquaelBluetoothClient(hass, entry.data[CONF_ADDRESS])
+        # Entries created before Ultra support have no model: they are Flow heaters.
+        self.model = entry.data.get(CONF_MODEL, MODEL_FLOW)
+        self.device_name = f"Aquael {self.model}"
+        self.client = AquaelBluetoothClient(hass, entry.data[CONF_ADDRESS], self.model)
         self._last_successful_update: float | None = None
         self._failed_update_cycles = 0
         self._next_ble_retry_at = 0.0
@@ -68,7 +78,7 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         if time.monotonic() >= self._next_ble_retry_at:
             return
-        _LOGGER.debug("Aquael Heater advertises again; ending retry cooldown early")
+        _LOGGER.debug("%s advertises again; ending retry cooldown early", self.device_name)
         self._next_ble_retry_at = 0.0
         self.hass.async_create_task(self.async_request_refresh())
 
@@ -98,7 +108,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:  # noqa: BLE001
                 last_error = err
                 _LOGGER.debug(
-                    "Failed to update Aquael Heater on attempt %s/%s: %s",
+                    "Failed to update %s on attempt %s/%s: %s",
+                    self.device_name,
                     attempt,
                     BLE_READ_ATTEMPTS,
                     err,
@@ -118,13 +129,15 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._next_ble_retry_at = time.monotonic() + backoff
         if self._failed_update_cycles == 1:
             _LOGGER.warning(
-                "Aquael Heater Bluetooth communication failed; retrying in %ss: %s",
+                "%s Bluetooth communication failed; retrying in %ss: %s",
+                self.device_name,
                 backoff,
                 last_error,
             )
         else:
             _LOGGER.debug(
-                "Aquael Heater still unreachable (failure cycle %s, retry in %ss): %s",
+                "%s still unreachable (failure cycle %s, retry in %ss): %s",
+                self.device_name,
                 self._failed_update_cycles,
                 backoff,
                 last_error,
@@ -132,7 +145,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if self.data and not self.data_is_stale:
             _LOGGER.debug(
-                "Keeping last known Aquael Heater state after temporary BLE failure: %s",
+                "Keeping last known %s state after temporary BLE failure: %s",
+                self.device_name,
                 last_error,
             )
             return self.data
@@ -141,7 +155,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if self.data:
             _LOGGER.debug(
-                "Aquael Heater data is stale after repeated BLE failures: %s",
+                "%s data is stale after repeated BLE failures: %s",
+                self.device_name,
                 last_error,
             )
             return self.data
@@ -171,7 +186,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:  # noqa: BLE001
                 last_error = err
                 _LOGGER.warning(
-                    "Failed to refresh Aquael Heater after write on attempt %s/%s: %s",
+                    "Failed to refresh %s after write on attempt %s/%s: %s",
+                    self.device_name,
                     attempt,
                     WRITE_REFRESH_ATTEMPTS,
                     err,
@@ -188,7 +204,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return
 
                 _LOGGER.debug(
-                    "Aquael Heater write verification pending for %s: expected %r, got %r",
+                    "%s write verification pending for %s: expected %r, got %r",
+                    self.device_name,
                     expected_key,
                     expected_value,
                     latest_data.get(expected_key),
@@ -199,7 +216,8 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if latest_data is not None:
             _LOGGER.warning(
-                "Aquael Heater write did not verify after %s refresh attempts for %s: expected %r, got %r",
+                "%s write did not verify after %s refresh attempts for %s: expected %r, got %r",
+                self.device_name,
                 WRITE_REFRESH_ATTEMPTS,
                 expected_key,
                 expected_value,
@@ -232,7 +250,7 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Record successful communication and clear any stale repair issue."""
         self._last_successful_update = time.monotonic()
         if self._failed_update_cycles:
-            _LOGGER.info("Aquael Heater Bluetooth communication recovered")
+            _LOGGER.info("%s Bluetooth communication recovered", self.device_name)
         self._failed_update_cycles = 0
         self._next_ble_retry_at = 0.0
         self._async_delete_ble_unavailable_issue()
@@ -247,7 +265,7 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             severity=ir.IssueSeverity.WARNING,
             translation_key=BLE_UNAVAILABLE_ISSUE_ID,
             translation_placeholders={
-                "device": DEFAULT_NAME,
+                "device": self.device_name,
                 "error": str(error) if error else "unknown error",
             },
         )

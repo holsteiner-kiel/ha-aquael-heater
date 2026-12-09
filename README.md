@@ -2,13 +2,13 @@
 
 ![Aquael Heater banner](docs/banner.svg)
 
-Home Assistant custom integration for the **Aquael Flow Heater BT** using Home Assistant Bluetooth and ESPHome Bluetooth Proxy.
+Home Assistant custom integration for the **Aquael Flow Heater BT** and **Aquael Ultra Heater (Pro) BT** using Home Assistant Bluetooth and ESPHome Bluetooth Proxy.
 
-> Based on community testing and reverse-engineered BLE/GATT characteristics; tested with one Aquael Flow Heater BT. Requires Home Assistant 2025.2 or newer.
+> Based on community testing and reverse-engineered BLE/GATT characteristics; tested with an Aquael Flow Heater BT and an Aquael Ultra Heater Pro BT. Requires Home Assistant 2025.2 or newer.
 
 ## Features
 
-- Bluetooth discovery for `Flow Heater BT`
+- Bluetooth discovery for `Flow Heater BT` and `Ultra Heater BT`
 - Manual setup by discovered device or BLE address
 - Climate entity for on/off and target temperature
 - Mode select entity (`fixed` / `day_night`)
@@ -47,9 +47,10 @@ The integration supports Bluetooth discovery for devices advertising as:
 
 ```text
 Flow Heater BT
+Ultra Heater BT
 ```
 
-If discovery does not find the device, you can add it manually by BLE address, for example:
+The model is detected from the advertised name. If discovery does not find the device, you can add it manually by BLE address and select the model, for example:
 
 ```text
 AA:BB:CC:DD:EE:FF
@@ -59,7 +60,7 @@ AA:BB:CC:DD:EE:FF
 
 Enabled by default:
 
-- `climate` - Aquael Flow Heater BT
+- `climate` - the heater (on/off and target temperature)
 - `select` - Mode
 - `number` - Night temperature
 - `time` - Sunrise
@@ -77,19 +78,15 @@ Disabled by default:
 
 ## Notes
 
-The integration has currently only been tested with one Aquael Flow Heater BT. Multiple heater support is not a goal for the initial release.
+Each heater is set up as its own entry, so several heaters (also mixed models) can be used side by side. Both models expose the same settings; only their Bluetooth characteristics differ.
+
+Support for the Ultra Heater (Pro) BT was contributed and tested on real hardware by [@gorylaliasgonzo-coder](https://github.com/gorylaliasgonzo-coder) in #9.
 
 ## Status
 
-Current 0.1.x status:
-
-- HACS custom repository installation: tested
-- Bluetooth discovery: tested
-- Manual setup: tested
-- Climate entity: tested
-- Max power write: tested
-- Options flow: tested
-- Long-term Bluetooth stability: under observation
+- HACS custom repository installation, Bluetooth discovery and manual setup: tested
+- Climate, number, select and time entities: tested on Flow Heater BT and Ultra Heater Pro BT
+- Automated test suite in CI (config flow, setup, entities, BLE session, both models)
 
 ## Diagnostics
 

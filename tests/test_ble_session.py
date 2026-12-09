@@ -12,15 +12,22 @@ from custom_components.aquael_heater import ble
 from .conftest import ADDRESS
 
 
-def gatt_client():
+def gatt_client(model=ble.MODEL_FLOW, reads=None):
     client = MagicMock()
     client.is_connected = True
+    uuids = ble.UUIDS_BY_MODEL[model]
     payloads = {
-        ble.UUID_ENABLED: b"\x01",
-        ble.UUID_MODE: b"\x00",
-        ble.UUID_STATUS_JSON: b'{"t": 25.2}',
+        uuids["ENABLED"]: b"\x01",
+        uuids["MODE"]: b"\x00",
+        uuids["STATUS_JSON"]: b'{"t": 25.2}',
     }
-    client.read_gatt_char = AsyncMock(side_effect=lambda uuid: payloads.get(uuid, (0).to_bytes(4, "little")))
+
+    async def read(uuid):
+        if reads is not None:
+            reads.append(uuid)
+        return payloads.get(uuid, (0).to_bytes(4, "little"))
+
+    client.read_gatt_char = AsyncMock(side_effect=read)
     client.write_gatt_char = AsyncMock()
     client.disconnect = AsyncMock(side_effect=lambda: setattr(client, "is_connected", False))
     return client
@@ -83,3 +90,30 @@ async def test_status_json_is_decoded(hass, connect):
     client = ble.AquaelBluetoothClient(hass, ADDRESS)
     assert await client.read_status_json() == '{"t": 25.2}'
     await client.disconnect()
+
+
+async def test_ultra_heater_uses_its_own_characteristics(hass):
+    reads = []
+    gatt = gatt_client(ble.MODEL_ULTRA, reads)
+    with patch.object(ble.bluetooth, "async_ble_device_from_address", return_value=MagicMock()), \
+         patch.object(ble, "establish_connection", AsyncMock(return_value=gatt)):
+        client = ble.AquaelBluetoothClient(hass, ADDRESS, ble.MODEL_ULTRA)
+        state = await client.read_state()
+        await client.set_target_temperature(26.0)
+        await client.disconnect()
+
+    assert state["enabled"] is True
+    assert reads and all(uuid.startswith("b4a") for uuid in reads)
+    written_uuid = gatt.write_gatt_char.await_args.args[0]
+    assert written_uuid == ble.UUIDS_BY_MODEL[ble.MODEL_ULTRA]["DAY_OR_FIXED_TEMP"]
+
+
+def test_models_cover_the_same_characteristics():
+    flow, ultra = (ble.UUIDS_BY_MODEL[m] for m in (ble.MODEL_FLOW, ble.MODEL_ULTRA))
+    assert flow.keys() == ultra.keys()
+    assert not set(flow.values()) & set(ultra.values())
+
+
+def test_unknown_model_is_rejected(hass):
+    with pytest.raises(ValueError):
+        ble.AquaelBluetoothClient(hass, ADDRESS, "Some Other Heater")
