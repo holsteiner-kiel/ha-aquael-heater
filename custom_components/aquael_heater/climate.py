@@ -21,6 +21,11 @@ async def async_setup_entry(
     async_add_entities([AquaelHeaterClimate(coordinator, entry)])
 
 
+# Home Assistant 2026.11 renamed the temperature properties to native_*; the
+# old names log a deprecation warning there and stop working in 2027.11.
+_HAS_NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_current_temperature")
+
+
 class AquaelHeaterClimate(AquaelEntity, ClimateEntity):
     """Climate entity for Aquael Flow Heater BT."""
 
@@ -36,12 +41,17 @@ class AquaelHeaterClimate(AquaelEntity, ClimateEntity):
         self._attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self.coordinator.data.get("current_temp_corrected_c")
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return self.coordinator.data.get("day_or_fixed_temp_c")
+
+    if not _HAS_NATIVE_TEMPERATURES:
+        # Home Assistant before 2026.11 only reads the old property names.
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def hvac_mode(self) -> HVACMode:

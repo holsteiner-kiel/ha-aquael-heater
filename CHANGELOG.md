@@ -8,6 +8,7 @@
 - A failed operation closes the connection so the next attempt starts clean.
 - When the heater advertises again during a retry cooldown, the integration reconnects immediately instead of waiting up to 10 minutes.
 - Unloading the integration closes the Bluetooth connection right away.
+- The thermostat uses the `native_current_temperature` / `native_target_temperature` properties introduced in Home Assistant 2026.11, which removes the deprecation warning logged there (the old names stop working in 2027.11). Older Home Assistant versions keep working.
 
 ### Diagnostics
 - The diagnostics download now includes the current state, the number of Bluetooth connections opened and the raw content of the heater's status characteristic (addresses redacted). This helps evaluate whether that single read can replace the current eleven reads per poll.
