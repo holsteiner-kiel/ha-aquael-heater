@@ -80,3 +80,31 @@ async def test_diagnostics_survive_status_read_failure(hass, config_entry, mock_
     mock_client.read_status_json.side_effect = TimeoutError
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert diagnostics["status_characteristic"] == {"raw": None, "error": "TimeoutError"}
+
+
+async def test_existing_flow_entry_keeps_device_name_and_model(hass, config_entry, mock_client):
+    """Entries from before Ultra support have no model and must stay unchanged."""
+    from homeassistant.helpers import device_registry as dr
+
+    await setup(hass, config_entry)
+    device = dr.async_get(hass).async_get_device(identifiers={("aquael_heater", "AA:BB:CC:DD:EE:FF")})
+    assert device.name == "Aquael Flow Heater BT"
+    assert device.model == "Flow Heater BT"
+
+
+async def test_ultra_entry_uses_ultra_model(hass, mock_client):
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(
+        domain="aquael_heater", title="Ultra Heater BT", unique_id="11:22:33:44:55:66",
+        data={"address": "11:22:33:44:55:66", "model": "Ultra Heater BT"},
+    )
+    entry.add_to_hass(hass)
+    await setup(hass, entry)
+    assert entry.runtime_data.client is mock_client
+    from custom_components.aquael_heater import coordinator as coordinator_module
+    assert coordinator_module.AquaelBluetoothClient.call_args.args[2] == "Ultra Heater BT"
+    device = dr.async_get(hass).async_get_device(identifiers={("aquael_heater", "11:22:33:44:55:66")})
+    assert device.name == "Aquael Ultra Heater BT"
+    assert device.model == "Ultra Heater BT"

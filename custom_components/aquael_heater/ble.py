@@ -9,22 +9,13 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
+from . import const
 from .const import (
     DEFAULT_NAME,
     MODE_DAY_NIGHT,
     MODE_FIXED,
-    UUID_CALIBRATION,
-    UUID_CURRENT_TEMP_CORRECTED,
-    UUID_CURRENT_TEMP_RAW,
-    UUID_DAY_OR_FIXED_TEMP,
-    UUID_ENABLED,
-    UUID_MAX_WATT,
-    UUID_MODE,
-    UUID_NIGHT_TEMP,
-    UUID_STATUS_JSON,
-    UUID_SUNRISE,
-    UUID_SUNSET,
-    UUID_TRANSITION_MINUTES,
+    MODEL_FLOW,
+    MODEL_ULTRA,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +27,20 @@ class AquaelBluetoothError(Exception):
 
 class AquaelDeviceNotFoundError(AquaelBluetoothError):
     """Aquael device was not found by Home Assistant Bluetooth."""
+
+
+_UUID_KEYS = (
+    "ENABLED", "MODE", "DAY_OR_FIXED_TEMP", "NIGHT_TEMP", "MAX_WATT",
+    "CALIBRATION", "CURRENT_TEMP_CORRECTED", "CURRENT_TEMP_RAW",
+    "SUNRISE", "SUNSET", "TRANSITION_MINUTES", "STATUS_JSON",
+)
+
+# GATT characteristics per model (Ultra support contributed by
+# @gorylaliasgonzo-coder, verified on an Ultra Heater Pro BT).
+UUIDS_BY_MODEL: dict[str, dict[str, str]] = {
+    MODEL_FLOW: {key: getattr(const, f"UUID_{key}") for key in _UUID_KEYS},
+    MODEL_ULTRA: {key: getattr(const, f"UUID_{key}_ULTRA") for key in _UUID_KEYS},
+}
 
 
 def u32le_to_int(data: bytes) -> int:
@@ -112,11 +117,15 @@ STATUS_JSON_MAX_BYTES = 2048
 
 
 class AquaelBluetoothClient:
-    """Bluetooth client for Aquael Flow Heater BT."""
+    """Bluetooth client for Aquael Flow and Ultra Heater BT."""
 
-    def __init__(self, hass: HomeAssistant, address: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, model: str = MODEL_FLOW) -> None:
+        if model not in UUIDS_BY_MODEL:
+            raise ValueError(f"Unsupported Aquael heater model: {model}")
         self.hass = hass
         self.address = address
+        self.model = model
+        self._uuids = UUIDS_BY_MODEL[model]
         # One GATT operation at a time, including post-write verification.
         self._operation_lock = asyncio.Lock()
         self._client: BleakClientWithServiceCache | None = None
@@ -150,7 +159,7 @@ class AquaelBluetoothClient:
             self._client = await establish_connection(
                 BleakClientWithServiceCache,
                 ble_device,
-                DEFAULT_NAME,
+                self.model or DEFAULT_NAME,
                 disconnected_callback=self._on_disconnected,
                 # Pick the best currently reachable adapter/proxy on retries.
                 ble_device_callback=self._ble_device,
@@ -222,20 +231,20 @@ class AquaelBluetoothClient:
     async def read_state(self) -> dict[str, Any]:
         async def read(client) -> dict[str, Any]:
             raw = {}
-            for key, uuid in (
-                ("enabled", UUID_ENABLED),
-                ("mode", UUID_MODE),
-                ("day", UUID_DAY_OR_FIXED_TEMP),
-                ("night", UUID_NIGHT_TEMP),
-                ("max_watt", UUID_MAX_WATT),
-                ("calibration", UUID_CALIBRATION),
-                ("current_corrected", UUID_CURRENT_TEMP_CORRECTED),
-                ("current_raw", UUID_CURRENT_TEMP_RAW),
-                ("sunrise", UUID_SUNRISE),
-                ("sunset", UUID_SUNSET),
-                ("transition", UUID_TRANSITION_MINUTES),
+            for key, uuid_key in (
+                ("enabled", "ENABLED"),
+                ("mode", "MODE"),
+                ("day", "DAY_OR_FIXED_TEMP"),
+                ("night", "NIGHT_TEMP"),
+                ("max_watt", "MAX_WATT"),
+                ("calibration", "CALIBRATION"),
+                ("current_corrected", "CURRENT_TEMP_CORRECTED"),
+                ("current_raw", "CURRENT_TEMP_RAW"),
+                ("sunrise", "SUNRISE"),
+                ("sunset", "SUNSET"),
+                ("transition", "TRANSITION_MINUTES"),
             ):
-                raw[key] = await client.read_gatt_char(uuid)
+                raw[key] = await client.read_gatt_char(self._uuids[uuid_key])
             return {
                 "enabled": device_to_bool(raw["enabled"]),
                 "mode": device_to_mode(raw["mode"]),
@@ -251,13 +260,13 @@ class AquaelBluetoothClient:
             }
 
         state = await self._run("read", read)
-        _LOGGER.debug("Read Aquael Heater state: %s", state)
+        _LOGGER.debug("Read Aquael %s state: %s", self.model, state)
         return state
 
     async def read_status_json(self) -> str:
         """Read the undocumented status characteristic (diagnostics only)."""
         async def read(client) -> str:
-            data = bytes(await client.read_gatt_char(UUID_STATUS_JSON))
+            data = bytes(await client.read_gatt_char(self._uuids["STATUS_JSON"]))
             return data[:STATUS_JSON_MAX_BYTES].decode("utf-8", errors="replace")
 
         return await self._run("status read", read)
@@ -265,35 +274,35 @@ class AquaelBluetoothClient:
     async def write_char(self, uuid: str, payload: bytes) -> None:
         async def write(client) -> None:
             _LOGGER.debug(
-                "Writing Aquael Heater characteristic %s payload=%s", uuid, payload.hex(" "),
+                "Writing Aquael %s characteristic %s payload=%s", self.model, uuid, payload.hex(" "),
             )
             await client.write_gatt_char(uuid, payload, response=True)
 
         await self._run("write", write)
 
     async def set_enabled(self, enabled: bool) -> None:
-        await self.write_char(UUID_ENABLED, bytes([1 if enabled else 0]))
+        await self.write_char(self._uuids["ENABLED"], bytes([1 if enabled else 0]))
 
     async def set_target_temperature(self, temperature: float) -> None:
-        await self.write_char(UUID_DAY_OR_FIXED_TEMP, temp_to_device(temperature))
+        await self.write_char(self._uuids["DAY_OR_FIXED_TEMP"], temp_to_device(temperature))
 
     async def set_night_temperature(self, temperature: float) -> None:
-        await self.write_char(UUID_NIGHT_TEMP, temp_to_device(temperature))
+        await self.write_char(self._uuids["NIGHT_TEMP"], temp_to_device(temperature))
 
     async def set_max_watt(self, watt: int) -> None:
-        await self.write_char(UUID_MAX_WATT, int_to_u32le(watt))
+        await self.write_char(self._uuids["MAX_WATT"], int_to_u32le(watt))
 
     async def set_calibration(self, calibration: float) -> None:
-        await self.write_char(UUID_CALIBRATION, calibration_to_device(calibration))
+        await self.write_char(self._uuids["CALIBRATION"], calibration_to_device(calibration))
 
     async def set_mode(self, mode: str) -> None:
-        await self.write_char(UUID_MODE, mode_to_device(mode))
+        await self.write_char(self._uuids["MODE"], mode_to_device(mode))
 
     async def set_sunrise_minutes(self, minutes: int) -> None:
-        await self.write_char(UUID_SUNRISE, minutes_to_device(minutes))
+        await self.write_char(self._uuids["SUNRISE"], minutes_to_device(minutes))
 
     async def set_sunset_minutes(self, minutes: int) -> None:
-        await self.write_char(UUID_SUNSET, minutes_to_device(minutes))
+        await self.write_char(self._uuids["SUNSET"], minutes_to_device(minutes))
 
     async def set_transition_minutes(self, minutes: int) -> None:
-        await self.write_char(UUID_TRANSITION_MINUTES, minutes_to_device(minutes))
+        await self.write_char(self._uuids["TRANSITION_MINUTES"], minutes_to_device(minutes))

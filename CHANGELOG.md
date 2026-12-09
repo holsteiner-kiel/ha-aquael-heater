@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+- Support for the **Aquael Ultra Heater (Pro) BT**, contributed and tested on real hardware by @gorylaliasgonzo-coder (#9): Bluetooth discovery, model-specific characteristics and model selection in manual setup. All existing entities and settings work on both models.
+
+### Changed
+- The heater model is stored with the config entry. Existing entries without a model keep working as Flow Heater BT; their device name, entity names and entity IDs are unchanged.
+- Log messages and the Bluetooth repair issue name the actual heater model.
+
 ## 0.3.0
 
 ### Changed

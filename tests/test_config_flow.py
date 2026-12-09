@@ -10,7 +10,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.aquael_heater.const import CONF_ADDRESS, CONF_POLL_INTERVAL, DOMAIN
+from custom_components.aquael_heater.const import (
+    CONF_ADDRESS,
+    CONF_MODEL,
+    CONF_POLL_INTERVAL,
+    DOMAIN,
+    MODEL_FLOW,
+    MODEL_ULTRA,
+)
 
 from .conftest import ADDRESS
 
@@ -39,7 +46,7 @@ async def test_bluetooth_discovery_shows_confirmation(hass):
     with patch_setup():
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {CONF_ADDRESS: ADDRESS}
+    assert result["data"] == {CONF_ADDRESS: ADDRESS, CONF_MODEL: MODEL_FLOW}
     assert result["result"].unique_id == ADDRESS
 
 
@@ -61,10 +68,11 @@ async def test_user_flow_falls_back_to_manual_entry(hass):
 
     with patch_setup():
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_ADDRESS: ADDRESS.lower()},
+            result["flow_id"], {CONF_ADDRESS: ADDRESS.lower(), CONF_MODEL: MODEL_ULTRA},
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {CONF_ADDRESS: ADDRESS}
+    assert result["data"] == {CONF_ADDRESS: ADDRESS, CONF_MODEL: MODEL_ULTRA}
+    assert result["title"] == MODEL_ULTRA
 
 
 async def test_user_flow_lists_discovered_devices(hass):
@@ -88,6 +96,41 @@ async def test_options_flow_sets_poll_interval(hass, config_entry):
     assert config_entry.options == {CONF_POLL_INTERVAL: 60}
 
 
+async def test_ultra_heater_discovery_stores_model(hass):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_BLUETOOTH},
+        data=service_info(name="Ultra Heater BT"),
+    )
+    assert result["step_id"] == "bluetooth_confirm"
+    with patch_setup():
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["data"] == {CONF_ADDRESS: ADDRESS, CONF_MODEL: MODEL_ULTRA}
+
+
+async def test_user_flow_lists_both_models_and_ignores_others(hass):
+    devices = [
+        service_info(),
+        service_info(name="Ultra Heater BT", address="11:22:33:44:55:66"),
+        service_info(name="Other device", address="77:88:99:AA:BB:CC"),
+    ]
+    with patch("custom_components.aquael_heater.config_flow.bluetooth.async_discovered_service_info",
+               return_value=devices):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    options = result["data_schema"].schema["device"].config["options"]
+    values = {option["value"] for option in options}
+    assert {ADDRESS, "11:22:33:44:55:66"} <= values
+    assert "77:88:99:AA:BB:CC" not in values
+    with patch_setup():
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"device": "11:22:33:44:55:66"})
+    assert result["data"][CONF_MODEL] == MODEL_ULTRA
+
+
+def test_manifest_discovers_both_models():
+    manifest = json.loads((COMPONENT / "manifest.json").read_text())
+    names = {matcher["local_name"] for matcher in manifest["bluetooth"]}
+    assert names == {MODEL_FLOW, MODEL_ULTRA}
+
+
 def test_every_flow_step_has_translations():
     """Regression: the bluetooth_confirm dialog was shown without any text."""
     source = (COMPONENT / "config_flow.py").read_text()
@@ -99,3 +142,4 @@ def test_every_flow_step_has_translations():
         assert steps <= config_steps | option_steps, (path.name, steps - config_steps - option_steps)
         assert data["config"].get("flow_title"), path.name
         assert "description" in data["config"]["step"]["bluetooth_confirm"], path.name
+        assert "model" in data["config"]["step"]["manual"]["data"], path.name

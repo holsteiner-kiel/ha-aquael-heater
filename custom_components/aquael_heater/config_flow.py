@@ -12,12 +12,15 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ADDRESS,
+    CONF_MODEL,
     CONF_POLL_INTERVAL,
     DEFAULT_NAME,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
     MAX_POLL_INTERVAL,
     MIN_POLL_INTERVAL,
+    MODEL_FLOW,
+    SUPPORTED_MODELS,
     POLL_INTERVAL_STEP,
 )
 
@@ -30,8 +33,13 @@ def normalize_address(address: str) -> str:
 
 
 def is_aquael_heater(service_info: BluetoothServiceInfoBleak) -> bool:
+    return (service_info.name or "") in SUPPORTED_MODELS
+
+
+def get_device_model(service_info: BluetoothServiceInfoBleak) -> str:
+    """The advertised local name identifies the heater model."""
     name = service_info.name or ""
-    return name == "Flow Heater BT"
+    return name if name in SUPPORTED_MODELS else MODEL_FLOW
 
 
 class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -76,7 +84,10 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             return self.async_create_entry(
                 title=name,
-                data={CONF_ADDRESS: address},
+                data={
+                    CONF_ADDRESS: address,
+                    CONF_MODEL: get_device_model(self._discovery_info),
+                },
             )
 
         return self.async_show_form(
@@ -103,7 +114,10 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             return self.async_create_entry(
                 title=discovery_info.name or DEFAULT_NAME,
-                data={CONF_ADDRESS: address},
+                data={
+                    CONF_ADDRESS: address,
+                    CONF_MODEL: get_device_model(discovery_info),
+                },
             )
 
         await self._async_refresh_discovered_devices()
@@ -155,15 +169,22 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(address)
                 self._abort_if_unique_id_configured()
 
+                model = user_input.get(CONF_MODEL, MODEL_FLOW)
                 return self.async_create_entry(
-                    title=DEFAULT_NAME,
-                    data={CONF_ADDRESS: address},
+                    title=model,
+                    data={CONF_ADDRESS: address, CONF_MODEL: model},
                 )
 
         schema = vol.Schema(
             {
                 vol.Required(CONF_ADDRESS): selector.TextSelector(
                     selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
+                ),
+                vol.Required(CONF_MODEL, default=MODEL_FLOW): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(SUPPORTED_MODELS),
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
                 ),
             }
         )
