@@ -12,6 +12,7 @@ type AquaelConfigEntry = ConfigEntry[AquaelDataUpdateCoordinator]
 async def async_setup_entry(hass: HomeAssistant, entry: AquaelConfigEntry) -> bool:
     coordinator = AquaelDataUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
+    coordinator.async_start_advertisement_tracking()
     entry.runtime_data = coordinator
 
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))

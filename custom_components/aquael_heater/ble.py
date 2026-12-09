@@ -21,6 +21,7 @@ from .const import (
     UUID_MAX_WATT,
     UUID_MODE,
     UUID_NIGHT_TEMP,
+    UUID_STATUS_JSON,
     UUID_SUNRISE,
     UUID_SUNSET,
     UUID_TRANSITION_MINUTES,
@@ -103,34 +104,56 @@ def minutes_to_device(value_minutes: int) -> bytes:
     return int_to_u32le(int(value_minutes) * 60)
 
 
+# Keep the GATT connection briefly after an operation, so a write and its
+# verification reads share one connection. Long enough for the write/verify
+# sequence, short enough not to occupy a Bluetooth proxy slot between polls.
+IDLE_DISCONNECT_SECONDS = 15
+STATUS_JSON_MAX_BYTES = 2048
+
+
 class AquaelBluetoothClient:
     """Bluetooth client for Aquael Flow Heater BT."""
 
     def __init__(self, hass: HomeAssistant, address: str) -> None:
         self.hass = hass
         self.address = address
-        # One GATT connection at a time, including post-write verification.
+        # One GATT operation at a time, including post-write verification.
         self._operation_lock = asyncio.Lock()
+        self._client: BleakClientWithServiceCache | None = None
+        self._idle_handle: asyncio.TimerHandle | None = None
+        self.connections_opened = 0
 
-    async def _connect(self) -> BleakClientWithServiceCache:
+    def _ble_device(self):
         ble_device = bluetooth.async_ble_device_from_address(
-            self.hass,
-            self.address,
-            connectable=True,
+            self.hass, self.address, connectable=True,
         )
-
         if ble_device is None:
             raise AquaelDeviceNotFoundError(
                 f"Aquael Heater not found by HA Bluetooth: {self.address}"
             )
+        return ble_device
 
+    def _on_disconnected(self, client: BleakClientWithServiceCache) -> None:
+        if client is self._client:
+            _LOGGER.debug("Aquael Heater %s disconnected", self.address)
+            self._client = None
+
+    async def _ensure_connected(self) -> BleakClientWithServiceCache:
+        self._cancel_idle_disconnect()
+        if self._client is not None and self._client.is_connected:
+            return self._client
+
+        ble_device = self._ble_device()
         _LOGGER.debug("Connecting to Aquael Heater %s (BLE device %r)", self.address, ble_device)
         started = time.monotonic()
         try:
-            client = await establish_connection(
+            self._client = await establish_connection(
                 BleakClientWithServiceCache,
                 ble_device,
                 DEFAULT_NAME,
+                disconnected_callback=self._on_disconnected,
+                # Pick the best currently reachable adapter/proxy on retries.
+                ble_device_callback=self._ble_device,
                 timeout=20,
             )
         except Exception:
@@ -139,80 +162,114 @@ class AquaelBluetoothClient:
                 exc_info=True,
             )
             raise
+        self.connections_opened += 1
         _LOGGER.debug("Aquael BLE connection established in %.2fs", time.monotonic() - started)
-        return client
+        return self._client
+
+    def _cancel_idle_disconnect(self) -> None:
+        if self._idle_handle is not None:
+            self._idle_handle.cancel()
+            self._idle_handle = None
+
+    def _schedule_idle_disconnect(self) -> None:
+        self._cancel_idle_disconnect()
+        self._idle_handle = self.hass.loop.call_later(
+            IDLE_DISCONNECT_SECONDS,
+            lambda: self.hass.async_create_background_task(
+                self._idle_disconnect(), "aquael_heater idle disconnect",
+            ),
+        )
+
+    async def _idle_disconnect(self) -> None:
+        async with self._operation_lock:
+            self._idle_handle = None
+            await self._drop_connection()
+
+    async def _drop_connection(self) -> None:
+        client, self._client = self._client, None
+        if client is None:
+            return
+        try:
+            await client.disconnect()
+        except Exception:
+            _LOGGER.debug("Aquael BLE disconnect failed", exc_info=True)
+
+    async def disconnect(self) -> None:
+        """Close the connection now (used on unload)."""
+        self._cancel_idle_disconnect()
+        async with self._operation_lock:
+            await self._drop_connection()
+
+    async def _run(self, operation: str, func):
+        """Run one GATT operation on the shared connection."""
+        async with self._operation_lock:
+            started = time.monotonic()
+            try:
+                client = await self._ensure_connected()
+                result = await func(client)
+            except Exception:
+                _LOGGER.debug(
+                    "Aquael BLE %s failed after %.2fs", operation, time.monotonic() - started,
+                    exc_info=True,
+                )
+                # A failed operation leaves the link in an unknown state.
+                await self._drop_connection()
+                raise
+            _LOGGER.debug("Aquael BLE %s completed in %.2fs", operation, time.monotonic() - started)
+            self._schedule_idle_disconnect()
+            return result
 
     async def read_state(self) -> dict[str, Any]:
-        async with self._operation_lock:
-            started = time.monotonic()
-            client = await self._connect()
+        async def read(client) -> dict[str, Any]:
+            raw = {}
+            for key, uuid in (
+                ("enabled", UUID_ENABLED),
+                ("mode", UUID_MODE),
+                ("day", UUID_DAY_OR_FIXED_TEMP),
+                ("night", UUID_NIGHT_TEMP),
+                ("max_watt", UUID_MAX_WATT),
+                ("calibration", UUID_CALIBRATION),
+                ("current_corrected", UUID_CURRENT_TEMP_CORRECTED),
+                ("current_raw", UUID_CURRENT_TEMP_RAW),
+                ("sunrise", UUID_SUNRISE),
+                ("sunset", UUID_SUNSET),
+                ("transition", UUID_TRANSITION_MINUTES),
+            ):
+                raw[key] = await client.read_gatt_char(uuid)
+            return {
+                "enabled": device_to_bool(raw["enabled"]),
+                "mode": device_to_mode(raw["mode"]),
+                "day_or_fixed_temp_c": device_to_temp(raw["day"]),
+                "night_temp_c": device_to_temp(raw["night"]),
+                "max_watt": u32le_to_int(raw["max_watt"]),
+                "calibration_c": device_to_calibration(raw["calibration"]),
+                "current_temp_corrected_c": device_to_temp(raw["current_corrected"]),
+                "current_temp_raw_c": device_to_temp(raw["current_raw"]),
+                "sunrise_minutes": device_to_minutes(raw["sunrise"]),
+                "sunset_minutes": device_to_minutes(raw["sunset"]),
+                "transition_minutes": device_to_minutes(raw["transition"]),
+            }
 
-            try:
-                enabled_raw = await client.read_gatt_char(UUID_ENABLED)
-                mode_raw = await client.read_gatt_char(UUID_MODE)
-                day_temp_raw = await client.read_gatt_char(UUID_DAY_OR_FIXED_TEMP)
-                night_temp_raw = await client.read_gatt_char(UUID_NIGHT_TEMP)
-                max_watt_raw = await client.read_gatt_char(UUID_MAX_WATT)
-                calibration_raw = await client.read_gatt_char(UUID_CALIBRATION)
-                current_corrected_raw = await client.read_gatt_char(UUID_CURRENT_TEMP_CORRECTED)
-                current_raw = await client.read_gatt_char(UUID_CURRENT_TEMP_RAW)
-                sunrise_raw = await client.read_gatt_char(UUID_SUNRISE)
-                sunset_raw = await client.read_gatt_char(UUID_SUNSET)
-                transition_raw = await client.read_gatt_char(UUID_TRANSITION_MINUTES)
+        state = await self._run("read", read)
+        _LOGGER.debug("Read Aquael Heater state: %s", state)
+        return state
 
-                state = {
-                    "enabled": device_to_bool(enabled_raw),
-                    "mode": device_to_mode(mode_raw),
-                    "day_or_fixed_temp_c": device_to_temp(day_temp_raw),
-                    "night_temp_c": device_to_temp(night_temp_raw),
-                    "max_watt": u32le_to_int(max_watt_raw),
-                    "calibration_c": device_to_calibration(calibration_raw),
-                    "current_temp_corrected_c": device_to_temp(current_corrected_raw),
-                    "current_temp_raw_c": device_to_temp(current_raw),
-                    "sunrise_minutes": device_to_minutes(sunrise_raw),
-                    "sunset_minutes": device_to_minutes(sunset_raw),
-                    "transition_minutes": device_to_minutes(transition_raw),
-                }
+    async def read_status_json(self) -> str:
+        """Read the undocumented status characteristic (diagnostics only)."""
+        async def read(client) -> str:
+            data = bytes(await client.read_gatt_char(UUID_STATUS_JSON))
+            return data[:STATUS_JSON_MAX_BYTES].decode("utf-8", errors="replace")
 
-                _LOGGER.debug("Read Aquael Heater state in %.2fs: %s", time.monotonic() - started, state)
-                return state
-
-            except Exception:
-                _LOGGER.debug(
-                    "Aquael BLE read failed after %.2fs", time.monotonic() - started,
-                    exc_info=True,
-                )
-                raise
-            finally:
-                try:
-                    await client.disconnect()
-                except Exception:
-                    _LOGGER.warning("Aquael BLE disconnect after read failed", exc_info=True)
+        return await self._run("status read", read)
 
     async def write_char(self, uuid: str, payload: bytes) -> None:
-        async with self._operation_lock:
-            started = time.monotonic()
-            client = await self._connect()
+        async def write(client) -> None:
+            _LOGGER.debug(
+                "Writing Aquael Heater characteristic %s payload=%s", uuid, payload.hex(" "),
+            )
+            await client.write_gatt_char(uuid, payload, response=True)
 
-            try:
-                _LOGGER.debug(
-                    "Writing Aquael Heater characteristic %s payload=%s",
-                    uuid,
-                    payload.hex(" "),
-                )
-                await client.write_gatt_char(uuid, payload, response=True)
-                _LOGGER.debug("Aquael BLE write completed in %.2fs", time.monotonic() - started)
-            except Exception:
-                _LOGGER.debug(
-                    "Aquael BLE write failed after %.2fs", time.monotonic() - started,
-                    exc_info=True,
-                )
-                raise
-            finally:
-                try:
-                    await client.disconnect()
-                except Exception:
-                    _LOGGER.warning("Aquael BLE disconnect after write failed", exc_info=True)
+        await self._run("write", write)
 
     async def set_enabled(self, enabled: bool) -> None:
         await self.write_char(UUID_ENABLED, bytes([1 if enabled else 0]))
