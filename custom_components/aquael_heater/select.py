@@ -2,13 +2,20 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import MODES
+from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
 
-async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    coordinator = hass.data["aquael_heater"][entry.entry_id]
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: AquaelConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    coordinator = entry.runtime_data
     async_add_entities([AquaelModeSelect(coordinator, entry)])
 
 

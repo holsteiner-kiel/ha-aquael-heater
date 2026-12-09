@@ -4,7 +4,7 @@
 
 Home Assistant custom integration for the **Aquael Flow Heater BT** using Home Assistant Bluetooth and ESPHome Bluetooth Proxy.
 
-> Version 0.1.x is an early release based on community testing and reverse engineered BLE/GATT characteristics. It has been tested with one Aquael Flow Heater BT.
+> Based on community testing and reverse-engineered BLE/GATT characteristics; tested with one Aquael Flow Heater BT. Requires Home Assistant 2025.2 or newer.
 
 ## Features
 

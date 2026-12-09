@@ -8,7 +8,6 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 
 from .const import (
@@ -45,12 +44,14 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
 
     @staticmethod
-    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
-        return AquaelOptionsFlowHandler(config_entry)
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> AquaelOptionsFlowHandler:
+        return AquaelOptionsFlowHandler()
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         address = normalize_address(discovery_info.address)
 
         await self.async_set_unique_id(address)
@@ -65,7 +66,7 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_bluetooth_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         if self._discovery_info is None:
             return await self.async_step_user()
 
@@ -88,7 +89,7 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             selected = user_input["device"]
             if selected == MANUAL_ENTRY:
@@ -142,7 +143,7 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_manual(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -174,8 +175,7 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_refresh_discovered_devices(self) -> None:
-        await bluetooth.async_request_active_scan(self.hass)
-
+        # HA keeps scanning continuously; the advertisements it has seen are enough.
         self._discovered_devices = {
             normalize_address(service_info.address): service_info
             for service_info in bluetooth.async_discovered_service_info(
@@ -189,17 +189,14 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class AquaelOptionsFlowHandler(config_entries.OptionsFlow):
     """Handle Aquael Heater options."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self._config_entry = config_entry
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
         current_interval = int(
-            self._config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+            self.config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
         )
 
         schema = vol.Schema(

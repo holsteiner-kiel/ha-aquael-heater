@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 from homeassistant.components.number import NumberEntity, NumberEntityDescription
 from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTemperature
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     CALIBRATION_STEP,
@@ -20,6 +22,7 @@ from .const import (
     TRANSITION_STEP,
     WATT_STEP,
 )
+from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
 
@@ -99,8 +102,12 @@ NUMBERS: tuple[AquaelNumberEntityDescription, ...] = (
 )
 
 
-async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    coordinator = hass.data["aquael_heater"][entry.entry_id]
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: AquaelConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    coordinator = entry.runtime_data
     async_add_entities(AquaelNumber(coordinator, entry, description) for description in NUMBERS)
 
 
