@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Aquael Heater",
@@ -7,6 +8,10 @@
         "data": {
           "device": "Device"
         }
+      },
+      "bluetooth_confirm": {
+        "title": "Aquael Heater",
+        "description": "Set up {name} ({address})?"
       },
       "manual": {
         "title": "Aquael Heater",
@@ -20,7 +25,8 @@
       "invalid_address": "The BLE address is invalid. Use the format AA:BB:CC:DD:EE:FF."
     },
     "abort": {
-      "already_configured": "This Aquael heater is already configured."
+      "already_configured": "This Aquael heater is already configured.",
+      "already_in_progress": "Setup for this Aquael heater is already in progress."
     }
   },
   "options": {

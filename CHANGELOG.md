@@ -1,10 +1,29 @@
 # Changelog
 
+## 0.2.3
+
+### Fixed
+- Manual setup via **Add integration** failed immediately: the flow called `bluetooth.async_request_active_scan`, which does not exist in Home Assistant. Discovered heaters are now listed from Home Assistant's ongoing Bluetooth scan.
+- The Bluetooth discovery confirmation dialog had no text; it now shows the device name and address (English and German), and discovered devices get a proper title.
+- A malformed on/off payload from the heater is reported as a read error instead of being misread.
+
+### Changed
+- Requires Home Assistant 2025.2 or newer.
+- Uses `ConfigEntry.runtime_data` and the current options-flow API instead of `hass.data` and the deprecated `config_entry` argument.
+
+### Development
+- First automated test suite (config flow, setup/unload, entities, writes, failure handling, payload conversion), run in CI alongside HACS and hassfest validation.
+
+## 0.2.2
+
+- Bluetooth stability: two read attempts per poll, then retry cooldowns of 2, 5 and 10 minutes.
+- Setup no longer fails while the heater is unreachable, so the connectivity sensor is always created.
+
 ## 0.2.1
 
 - Add an always-available diagnostic connectivity binary sensor for Home Assistant automations and external monitoring.
 - Serialize Bluetooth read and write sessions to avoid overlapping GATT connections.
-- Add graduated cooldowns (60–300 seconds) after repeated failed polling cycles.
+- Add graduated cooldowns (60–300 seconds, changed to 2–10 minutes in 0.2.2) after repeated failed polling cycles.
 - Reduce repeated Bluetooth error warnings and log connection recovery.
 - Keep existing stale-state and Home Assistant repair behavior.
 

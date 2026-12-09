@@ -75,6 +75,12 @@ def calibration_to_device(calibration_c: float) -> bytes:
     return int_to_s32le(int(round(calibration_c * 100)))
 
 
+def device_to_bool(data: bytes) -> bool:
+    if len(data) != 1:
+        raise ValueError(f"Unexpected flag payload: {data.hex(' ')}")
+    return data[0] == 1
+
+
 def device_to_mode(data: bytes) -> str:
     if len(data) != 1:
         raise ValueError(f"Unexpected mode payload: {data.hex(' ')}")
@@ -155,7 +161,7 @@ class AquaelBluetoothClient:
                 transition_raw = await client.read_gatt_char(UUID_TRANSITION_MINUTES)
 
                 state = {
-                    "enabled": enabled_raw[0] == 1,
+                    "enabled": device_to_bool(enabled_raw),
                     "mode": device_to_mode(mode_raw),
                     "day_or_fixed_temp_c": device_to_temp(day_temp_raw),
                     "night_temp_c": device_to_temp(night_temp_raw),
