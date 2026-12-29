@@ -71,6 +71,7 @@ async def test_diagnostics_do_not_expose_address(hass, config_entry, mock_client
     assert diagnostics["entry"]["address_configured"] is True
     assert diagnostics["status_characteristic"] == {"raw": '{"mac": "**REDACTED**", "t": 25.2}', "error": None}
     assert diagnostics["state"]["mode"] == "day_night"
+    assert diagnostics["summary_reads"] == {"mode": "active", "available": True, "mismatches": []}
 
 
 async def test_diagnostics_survive_status_read_failure(hass, config_entry, mock_client):
@@ -78,8 +79,10 @@ async def test_diagnostics_survive_status_read_failure(hass, config_entry, mock_
 
     await setup(hass, config_entry)
     mock_client.read_status_json.side_effect = TimeoutError
+    mock_client.read_summary_comparison.side_effect = TimeoutError
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert diagnostics["status_characteristic"] == {"raw": None, "error": "TimeoutError"}
+    assert diagnostics["summary_reads"] == {"mode": "active", "error": "TimeoutError"}
 
 
 async def test_existing_flow_entry_keeps_device_name_and_model(hass, config_entry, mock_client):

@@ -65,6 +65,10 @@ UUID_TRANSITION_MINUTES = "b3a20004-8df0-11ee-b9d1-0242ac120002"
 UUID_CALIBRATION = "b3a30007-8df0-11ee-b9d1-0242ac120002"
 UUID_STATUS_JSON = "b3a40001-8df0-11ee-b9d1-0242ac120002"
 
+# Each summary concatenates the b3a1000x / b3a2000x values above, in order.
+UUID_HEAT_SUMMARY = "b3a100ee-8df0-11ee-b9d1-0242ac120002"
+UUID_SCHEDULE_SUMMARY = "b3a200ee-8df0-11ee-b9d1-0242ac120002"
+
 # Aquael Ultra Heater (Pro) BT: same layout, different base UUID.
 UUID_ENABLED_ULTRA = "b4a10001-4335-4419-97cf-1e7ad66bf0fd"
 UUID_DAY_OR_FIXED_TEMP_ULTRA = "b4a10002-4335-4419-97cf-1e7ad66bf0fd"
@@ -80,3 +84,7 @@ UUID_TRANSITION_MINUTES_ULTRA = "b4a20004-4335-4419-97cf-1e7ad66bf0fd"
 
 UUID_CALIBRATION_ULTRA = "b4a30007-4335-4419-97cf-1e7ad66bf0fd"
 UUID_STATUS_JSON_ULTRA = "b4a40001-4335-4419-97cf-1e7ad66bf0fd"
+
+# Assumed by analogy with the Flow heater; only used after a successful cross-check.
+UUID_HEAT_SUMMARY_ULTRA = "b4a100ee-4335-4419-97cf-1e7ad66bf0fd"
+UUID_SCHEDULE_SUMMARY_ULTRA = "b4a200ee-4335-4419-97cf-1e7ad66bf0fd"

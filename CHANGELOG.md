@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0b1 (test release)
+
+### Changed
+- Polling needs 3 Bluetooth reads instead of 11: two summary characteristics deliver everything except the calibration. The layout was documented by @maros22 in [aquael-ultramax-bt](https://github.com/maros22/aquael-ultramax-bt).
+- The summaries are only used after a cross-check against the individually read values, at startup and again after every setting change. If they are missing, invalid or contradictory, the integration keeps reading every value individually as before. This also covers the Ultra Heater, where the summaries are not confirmed yet.
+
+### Diagnostics
+- The diagnostics download shows the values read both ways side by side, and whether summary reads are active.
+
 ## 0.4.0
 
 ### Added

@@ -33,6 +33,7 @@ _UUID_KEYS = (
     "ENABLED", "MODE", "DAY_OR_FIXED_TEMP", "NIGHT_TEMP", "MAX_WATT",
     "CALIBRATION", "CURRENT_TEMP_CORRECTED", "CURRENT_TEMP_RAW",
     "SUNRISE", "SUNSET", "TRANSITION_MINUTES", "STATUS_JSON",
+    "HEAT_SUMMARY", "SCHEDULE_SUMMARY",
 )
 
 # GATT characteristics per model (Ultra support contributed by
@@ -109,6 +110,61 @@ def minutes_to_device(value_minutes: int) -> bytes:
     return int_to_u32le(int(value_minutes) * 60)
 
 
+def _summary_flag(value: int) -> bytes:
+    if value not in (0, 1):
+        raise ValueError(f"Unexpected flag in summary: {value}")
+    return bytes([value])
+
+
+def decode_summaries(heat: bytes, schedule: bytes) -> dict[str, Any]:
+    """Decode the two summary characteristics (everything except calibration).
+
+    Layout documented by @maros22 in https://github.com/maros22/aquael-ultramax-bt.
+    """
+    heat, schedule = bytes(heat), bytes(schedule)
+    if len(heat) != 21 or len(schedule) != 13:
+        raise ValueError(
+            f"Unexpected summary payloads: {heat.hex(' ')} / {schedule.hex(' ')}"
+        )
+    return {
+        "enabled": device_to_bool(_summary_flag(heat[0])),
+        "mode": device_to_mode(_summary_flag(schedule[0])),
+        "day_or_fixed_temp_c": device_to_temp(heat[1:5]),
+        "night_temp_c": device_to_temp(heat[5:9]),
+        "max_watt": u32le_to_int(heat[9:13]),
+        "current_temp_corrected_c": device_to_temp(heat[13:17]),
+        "current_temp_raw_c": device_to_temp(heat[17:21]),
+        "sunrise_minutes": device_to_minutes(schedule[1:5]),
+        "sunset_minutes": device_to_minutes(schedule[5:9]),
+        "transition_minutes": device_to_minutes(schedule[9:13]),
+    }
+
+
+# Measured values may change between two reads; settings must match exactly.
+MEASURED_KEYS = ("current_temp_corrected_c", "current_temp_raw_c")
+MEASURED_TOLERANCE_C = 0.3
+
+
+def summary_mismatches(summary: dict[str, Any], state: dict[str, Any]) -> list[str]:
+    """Return the keys whose summary value contradicts the individual read."""
+    return [
+        key
+        for key, value in summary.items()
+        if (
+            abs(value - state[key]) > MEASURED_TOLERANCE_C
+            if key in MEASURED_KEYS
+            else value != state[key]
+        )
+    ]
+
+
+# Summary reads are only used once a cross-check against the individual
+# characteristics has passed, and are given up after repeated failed checks.
+SUMMARY_UNVERIFIED = "unverified"
+SUMMARY_ACTIVE = "active"
+SUMMARY_DISABLED = "disabled"
+SUMMARY_MAX_FAILED_CHECKS = 3
+
 # Keep the GATT connection briefly after an operation, so a write and its
 # verification reads share one connection. Long enough for the write/verify
 # sequence, short enough not to occupy a Bluetooth proxy slot between polls.
@@ -131,6 +187,8 @@ class AquaelBluetoothClient:
         self._client: BleakClientWithServiceCache | None = None
         self._idle_handle: asyncio.TimerHandle | None = None
         self.connections_opened = 0
+        self.summary_mode = SUMMARY_UNVERIFIED
+        self._summary_failed_checks = 0
 
     def _ble_device(self):
         ble_device = bluetooth.async_ble_device_from_address(
@@ -228,40 +286,115 @@ class AquaelBluetoothClient:
             self._schedule_idle_disconnect()
             return result
 
+    async def _read_individual(self, client) -> dict[str, Any]:
+        """Read every value from its own characteristic (11 reads)."""
+        raw = {}
+        for key in (
+            "ENABLED", "MODE", "DAY_OR_FIXED_TEMP", "NIGHT_TEMP", "MAX_WATT",
+            "CALIBRATION", "CURRENT_TEMP_CORRECTED", "CURRENT_TEMP_RAW",
+            "SUNRISE", "SUNSET", "TRANSITION_MINUTES",
+        ):
+            raw[key] = await client.read_gatt_char(self._uuids[key])
+        return {
+            "enabled": device_to_bool(raw["ENABLED"]),
+            "mode": device_to_mode(raw["MODE"]),
+            "day_or_fixed_temp_c": device_to_temp(raw["DAY_OR_FIXED_TEMP"]),
+            "night_temp_c": device_to_temp(raw["NIGHT_TEMP"]),
+            "max_watt": u32le_to_int(raw["MAX_WATT"]),
+            "calibration_c": device_to_calibration(raw["CALIBRATION"]),
+            "current_temp_corrected_c": device_to_temp(raw["CURRENT_TEMP_CORRECTED"]),
+            "current_temp_raw_c": device_to_temp(raw["CURRENT_TEMP_RAW"]),
+            "sunrise_minutes": device_to_minutes(raw["SUNRISE"]),
+            "sunset_minutes": device_to_minutes(raw["SUNSET"]),
+            "transition_minutes": device_to_minutes(raw["TRANSITION_MINUTES"]),
+        }
+
+    async def _read_summary_payloads(self, client) -> tuple[bytes, bytes]:
+        return (
+            bytes(await client.read_gatt_char(self._uuids["HEAT_SUMMARY"])),
+            bytes(await client.read_gatt_char(self._uuids["SCHEDULE_SUMMARY"])),
+        )
+
+    def _has_summaries(self, client) -> bool:
+        return all(
+            client.services.get_characteristic(self._uuids[key]) is not None
+            for key in ("HEAT_SUMMARY", "SCHEDULE_SUMMARY")
+        )
+
+    async def _cross_check_summaries(self, client, state: dict[str, Any]) -> None:
+        """Compare the summaries with individually read values; never raises."""
+        try:
+            if not self._has_summaries(client):
+                self.summary_mode = SUMMARY_DISABLED
+                _LOGGER.debug("Aquael %s has no summary characteristics", self.model)
+                return
+            summary = decode_summaries(*await self._read_summary_payloads(client))
+            problem = summary_mismatches(summary, state)
+        except Exception as err:  # noqa: BLE001 - the individual values are valid
+            problem = repr(err)
+        if not problem:
+            self.summary_mode = SUMMARY_ACTIVE
+            self._summary_failed_checks = 0
+            _LOGGER.debug("Aquael %s summary cross-check passed", self.model)
+            return
+        self._summary_failed_checks += 1
+        if self._summary_failed_checks >= SUMMARY_MAX_FAILED_CHECKS:
+            self.summary_mode = SUMMARY_DISABLED
+        _LOGGER.debug(
+            "Aquael %s summary cross-check failed (%s/%s): %s",
+            self.model, self._summary_failed_checks, SUMMARY_MAX_FAILED_CHECKS, problem,
+        )
+
     async def read_state(self) -> dict[str, Any]:
         async def read(client) -> dict[str, Any]:
-            raw = {}
-            for key, uuid_key in (
-                ("enabled", "ENABLED"),
-                ("mode", "MODE"),
-                ("day", "DAY_OR_FIXED_TEMP"),
-                ("night", "NIGHT_TEMP"),
-                ("max_watt", "MAX_WATT"),
-                ("calibration", "CALIBRATION"),
-                ("current_corrected", "CURRENT_TEMP_CORRECTED"),
-                ("current_raw", "CURRENT_TEMP_RAW"),
-                ("sunrise", "SUNRISE"),
-                ("sunset", "SUNSET"),
-                ("transition", "TRANSITION_MINUTES"),
-            ):
-                raw[key] = await client.read_gatt_char(self._uuids[uuid_key])
-            return {
-                "enabled": device_to_bool(raw["enabled"]),
-                "mode": device_to_mode(raw["mode"]),
-                "day_or_fixed_temp_c": device_to_temp(raw["day"]),
-                "night_temp_c": device_to_temp(raw["night"]),
-                "max_watt": u32le_to_int(raw["max_watt"]),
-                "calibration_c": device_to_calibration(raw["calibration"]),
-                "current_temp_corrected_c": device_to_temp(raw["current_corrected"]),
-                "current_temp_raw_c": device_to_temp(raw["current_raw"]),
-                "sunrise_minutes": device_to_minutes(raw["sunrise"]),
-                "sunset_minutes": device_to_minutes(raw["sunset"]),
-                "transition_minutes": device_to_minutes(raw["transition"]),
-            }
+            if self.summary_mode == SUMMARY_ACTIVE:
+                # Any failure below makes the next read start with a new check.
+                self.summary_mode = SUMMARY_UNVERIFIED
+                payloads = await self._read_summary_payloads(client)
+                try:
+                    state = decode_summaries(*payloads)
+                except ValueError as err:
+                    _LOGGER.debug("Invalid Aquael summary, reading individually: %s", err)
+                else:
+                    state["calibration_c"] = device_to_calibration(
+                        await client.read_gatt_char(self._uuids["CALIBRATION"])
+                    )
+                    self.summary_mode = SUMMARY_ACTIVE
+                    return state
+
+            state = await self._read_individual(client)
+            if self.summary_mode == SUMMARY_UNVERIFIED:
+                await self._cross_check_summaries(client, state)
+            return state
 
         state = await self._run("read", read)
-        _LOGGER.debug("Read Aquael %s state: %s", self.model, state)
+        _LOGGER.debug("Read Aquael %s state (summaries %s): %s", self.model, self.summary_mode, state)
         return state
+
+    async def read_summary_comparison(self) -> dict[str, Any]:
+        """Read values both ways, for diagnostics only."""
+        async def read(client) -> dict[str, Any]:
+            individual = await self._read_individual(client)
+            result: dict[str, Any] = {"individual": individual}
+            if not self._has_summaries(client):
+                return {**result, "available": False}
+            heat, schedule = await self._read_summary_payloads(client)
+            result |= {
+                "available": True,
+                "heat_raw": heat.hex(" "),
+                "schedule_raw": schedule.hex(" "),
+            }
+            try:
+                summary = decode_summaries(heat, schedule)
+            except ValueError:
+                return {**result, "decoded": None}
+            return {
+                **result,
+                "decoded": summary,
+                "mismatches": summary_mismatches(summary, individual),
+            }
+
+        return await self._run("summary comparison", read)
 
     async def read_status_json(self) -> str:
         """Read the undocumented status characteristic (diagnostics only)."""
@@ -273,6 +406,9 @@ class AquaelBluetoothClient:
 
     async def write_char(self, uuid: str, payload: bytes) -> None:
         async def write(client) -> None:
+            # Confirm that the summaries reflect the change before relying on them.
+            if self.summary_mode == SUMMARY_ACTIVE:
+                self.summary_mode = SUMMARY_UNVERIFIED
             _LOGGER.debug(
                 "Writing Aquael %s characteristic %s payload=%s", self.model, uuid, payload.hex(" "),
             )

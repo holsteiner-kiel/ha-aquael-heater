@@ -77,4 +77,6 @@ def mock_client():
         client.read_state = AsyncMock(return_value=dict(SAMPLE_STATE))
         client.read_status_json = AsyncMock(return_value='{"mac": "AA:BB:CC:DD:EE:FF", "t": 25.2}')
         client.connections_opened = 1
+        client.summary_mode = "active"
+        client.read_summary_comparison = AsyncMock(return_value={"available": True, "mismatches": []})
         yield client
