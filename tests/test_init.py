@@ -168,3 +168,9 @@ async def test_failed_write_raises_translated_error(hass, config_entry, mock_cli
             {"entity_id": entity_id(hass, "climate", "climate"), "temperature": 27.0}, blocking=True,
         )
     assert raised.value.translation_key == "write_failed"
+
+
+async def test_setup_uses_no_deprecated_api(hass, config_entry, mock_client, caplog):
+    mock_client.read_state.return_value = {**SAMPLE_STATE, **OPTIONAL}
+    await setup(hass, config_entry)
+    assert "deprecated" not in caplog.text

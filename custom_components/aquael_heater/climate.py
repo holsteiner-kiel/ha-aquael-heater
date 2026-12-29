@@ -36,7 +36,10 @@ class AquaelHeaterClimate(AquaelEntity, ClimateEntity):
         super().__init__(coordinator, entry, "climate")
         self._attr_name = None
         self._attr_translation_key = "heater"
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        if _HAS_NATIVE_TEMPERATURES:
+            self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_min_temp = MIN_TEMP_C
         self._attr_max_temp = MAX_TEMP_C
         self._attr_target_temperature_step = TEMP_STEP
