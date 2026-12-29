@@ -11,6 +11,9 @@ from .const import MAX_TEMP_C, MIN_TEMP_C, TEMP_STEP
 from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

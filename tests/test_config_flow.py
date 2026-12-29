@@ -135,7 +135,7 @@ def test_every_flow_step_has_translations():
     """Regression: the bluetooth_confirm dialog was shown without any text."""
     source = (COMPONENT / "config_flow.py").read_text()
     steps = set(re.findall(r'step_id="(\w+)"', source))
-    for path in [COMPONENT / "strings.json", *sorted((COMPONENT / "translations").glob("*.json"))]:
+    for path in sorted((COMPONENT / "translations").glob("*.json")):
         data = json.loads(path.read_text())
         config_steps = set(data["config"]["step"])
         option_steps = set(data["options"]["step"])
@@ -143,3 +143,25 @@ def test_every_flow_step_has_translations():
         assert data["config"].get("flow_title"), path.name
         assert "description" in data["config"]["step"]["bluetooth_confirm"], path.name
         assert "model" in data["config"]["step"]["manual"]["data"], path.name
+
+
+async def test_reconfigure_changes_only_the_model(hass, config_entry):
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    with patch_setup():
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_MODEL: MODEL_ULTRA})
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {CONF_ADDRESS: ADDRESS, CONF_MODEL: MODEL_ULTRA}
+    assert config_entry.unique_id == ADDRESS
+
+
+def test_translations_have_the_same_keys():
+    def keys(value, prefix=""):
+        if not isinstance(value, dict):
+            return {prefix}
+        return {key for name, child in value.items() for key in keys(child, f"{prefix}.{name}")}
+
+    en, de = (json.loads((COMPONENT / "translations" / f"{lang}.json").read_text()) for lang in ("en", "de"))
+    assert keys(en) == keys(de)

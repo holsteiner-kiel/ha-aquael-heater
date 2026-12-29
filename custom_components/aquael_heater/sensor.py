@@ -11,6 +11,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
+# Read-only, updated by the coordinator.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class AquaelSensorEntityDescription(SensorEntityDescription):
@@ -25,7 +28,6 @@ SENSORS: tuple[AquaelSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        icon="mdi:thermometer",
     ),
 )
 

@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from bleak.exc import BleakError
+import pytest
+
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+
+from custom_components.aquael_heater.ble import AquaelDeviceNotFoundError
 
 from .conftest import SAMPLE_STATE
 
@@ -92,14 +98,14 @@ async def test_existing_flow_entry_keeps_device_name_and_model(hass, config_entr
     from homeassistant.helpers import device_registry as dr
 
     await setup(hass, config_entry)
-    device = dr.async_get(hass).async_get_device(identifiers={("aquael_heater", "AA:BB:CC:DD:EE:FF")})
+    device = dr.async_get(hass).async_get_device_by_identifier(("aquael_heater", "AA:BB:CC:DD:EE:FF"), config_entry.entry_id)
     assert device.name == "Aquael Flow Heater BT"
     assert device.model == "Flow Heater BT"
 
 
 async def test_ultra_entry_uses_ultra_model(hass, mock_client):
     from homeassistant.helpers import device_registry as dr
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain="aquael_heater", title="Ultra Heater BT", unique_id="11:22:33:44:55:66",
@@ -110,7 +116,7 @@ async def test_ultra_entry_uses_ultra_model(hass, mock_client):
     assert entry.runtime_data.client is mock_client
     from custom_components.aquael_heater import coordinator as coordinator_module
     assert coordinator_module.AquaelBluetoothClient.call_args.args[2] == "Ultra Heater BT"
-    device = dr.async_get(hass).async_get_device(identifiers={("aquael_heater", "11:22:33:44:55:66")})
+    device = dr.async_get(hass).async_get_device_by_identifier(("aquael_heater", "11:22:33:44:55:66"), entry.entry_id)
     assert device.name == "Aquael Ultra Heater BT"
     assert device.model == "Ultra Heater BT"
 
@@ -150,3 +156,15 @@ async def test_optional_settings_are_written(hass, config_entry, mock_client):
     assert hass.states.get(alarm).state == "off"
     assert hass.states.get(sound).state == "on"
     assert hass.states.get(unit).state == "fahrenheit"
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), AquaelDeviceNotFoundError("not found"), BleakError("lost")])
+async def test_failed_write_raises_translated_error(hass, config_entry, mock_client, error):
+    await setup(hass, config_entry)
+    mock_client.set_target_temperature.side_effect = error
+    with pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call(
+            "climate", "set_temperature",
+            {"entity_id": entity_id(hass, "climate", "climate"), "temperature": 27.0}, blocking=True,
+        )
+    assert raised.value.translation_key == "write_failed"

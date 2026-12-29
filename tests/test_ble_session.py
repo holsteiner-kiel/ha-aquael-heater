@@ -64,6 +64,7 @@ async def test_idle_connection_is_closed(hass, connect, monkeypatch):
     assert client._client is None
     await client.read_state()
     assert connect.await_count == 2
+    await client.disconnect()
 
 
 async def test_failed_operation_drops_connection(hass, connect):

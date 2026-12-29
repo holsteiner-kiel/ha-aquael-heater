@@ -13,6 +13,9 @@ from . import AquaelConfigEntry
 from .ble import AquaelBluetoothClient
 from .entity import AquaelEntity, async_add_when_reported
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 @dataclass(frozen=True, kw_only=True)
 class AquaelSwitchEntityDescription(SwitchEntityDescription):
@@ -25,14 +28,12 @@ SWITCHES: tuple[AquaelSwitchEntityDescription, ...] = (
         key="alarm",
         translation_key="alarm",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:bell-outline",
         setter=lambda client, enabled: client.set_alarm(enabled),
     ),
     AquaelSwitchEntityDescription(
         key="sound",
         translation_key="sound",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:volume-high",
         setter=lambda client, enabled: client.set_sound(enabled),
     ),
 )

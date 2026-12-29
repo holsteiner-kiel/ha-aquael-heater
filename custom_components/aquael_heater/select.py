@@ -9,6 +9,9 @@ from .const import DISPLAY_UNITS, MODES
 from . import AquaelConfigEntry
 from .entity import AquaelEntity, async_add_when_reported
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -31,7 +34,6 @@ class AquaelModeSelect(AquaelEntity, SelectEntity):
         self._attr_translation_key = "mode"
         self._attr_options = list(MODES)
         self._attr_entity_category = EntityCategory.CONFIG
-        self._attr_icon = "mdi:tune"
 
     @property
     def current_option(self) -> str | None:
@@ -57,7 +59,6 @@ class AquaelDisplayUnitSelect(AquaelEntity, SelectEntity):
     _attr_translation_key = "display_unit"
     _attr_options = list(DISPLAY_UNITS)
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:thermometer-lines"
 
     def __init__(self, coordinator, entry) -> None:
         super().__init__(coordinator, entry, "display_unit")

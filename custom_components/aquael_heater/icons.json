@@ -1,0 +1,47 @@
+{
+  "entity": {
+    "number": {
+      "night_temperature": {
+        "default": "mdi:weather-night"
+      },
+      "temperature_calibration": {
+        "default": "mdi:thermometer-plus"
+      },
+      "transition_duration": {
+        "default": "mdi:timer-sand"
+      },
+      "max_power": {
+        "default": "mdi:flash"
+      }
+    },
+    "switch": {
+      "alarm": {
+        "default": "mdi:bell-outline"
+      },
+      "sound": {
+        "default": "mdi:volume-high"
+      }
+    },
+    "time": {
+      "sunrise": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "sunset": {
+        "default": "mdi:weather-sunset-down"
+      }
+    },
+    "sensor": {
+      "raw_temperature": {
+        "default": "mdi:thermometer"
+      }
+    },
+    "select": {
+      "mode": {
+        "default": "mdi:tune"
+      },
+      "display_unit": {
+        "default": "mdi:thermometer-lines"
+      }
+    }
+  }
+}

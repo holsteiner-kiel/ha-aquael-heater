@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Reconfigure** in the menu of the entry corrects the heater model without removing the integration.
+- A failed setting change shows a readable, translated error.
+- Categories and connectivity for the filters of the Home Assistant Marketplace.
+
+### Changed
+- Home Assistant 2025.3 is the minimum version. The integration already needed it, but 2025.2 was declared.
+- Setting changes are sent to the heater one after another.
+
 ## 0.5.0b3 (test release)
 
 ### Changed

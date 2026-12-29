@@ -20,6 +20,13 @@
           "address": "BLE-Adresse",
           "model": "Heizermodell"
         }
+      },
+      "reconfigure": {
+        "title": "Aquael Heater",
+        "description": "Wähle das Modell des Heizers mit der Adresse {address}.",
+        "data": {
+          "model": "Heizermodell"
+        }
       }
     },
     "error": {
@@ -27,7 +34,8 @@
     },
     "abort": {
       "already_configured": "Dieser Aquael-Heizer ist bereits eingerichtet.",
-      "already_in_progress": "Die Einrichtung dieses Aquael-Heizers läuft bereits."
+      "already_in_progress": "Die Einrichtung dieses Aquael-Heizers läuft bereits.",
+      "reconfigure_successful": "Der Heizer wurde neu konfiguriert."
     }
   },
   "options": {
@@ -108,6 +116,11 @@
     "ble_unavailable": {
       "title": "Aquael Heater ist nicht erreichbar",
       "description": "Home Assistant kann {device} aktuell nicht per Bluetooth auslesen. Prüfe, ob der Heizer Strom hat, ein naher Bluetooth-Proxy verfügbar ist und die BLE-Verbindung nicht blockiert wird. Letzter Fehler: {error}"
+    }
+  },
+  "exceptions": {
+    "write_failed": {
+      "message": "Die Einstellung an {device} konnte nicht geändert werden: {error}"
     }
   }
 }

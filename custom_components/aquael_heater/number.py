@@ -25,6 +25,9 @@ from .const import (
 from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 @dataclass(frozen=True, kw_only=True)
 class AquaelNumberEntityDescription(NumberEntityDescription):
@@ -58,7 +61,6 @@ NUMBERS: tuple[AquaelNumberEntityDescription, ...] = (
         native_max_value=MAX_TEMP_C,
         native_step=TEMP_STEP,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        icon="mdi:weather-night",
         setter=_set_night_temperature,
         verify_tolerance=0.05,
     ),
@@ -71,7 +73,6 @@ NUMBERS: tuple[AquaelNumberEntityDescription, ...] = (
         native_step=CALIBRATION_STEP,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:thermometer-plus",
         # A slider is moved too easily, and a wrong value makes the heater overheat the water.
         mode=NumberMode.BOX,
         setter=_set_calibration,
@@ -86,7 +87,6 @@ NUMBERS: tuple[AquaelNumberEntityDescription, ...] = (
         native_step=TRANSITION_STEP,
         native_unit_of_measurement="min",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:timer-sand",
         setter=_set_transition_duration,
     ),
     AquaelNumberEntityDescription(
@@ -98,7 +98,6 @@ NUMBERS: tuple[AquaelNumberEntityDescription, ...] = (
         native_step=WATT_STEP,
         native_unit_of_measurement=UnitOfPower.WATT,
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:flash",
         setter=_set_max_power,
     ),
 )

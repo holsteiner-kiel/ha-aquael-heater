@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aquael_heater.const import CONF_ADDRESS, DOMAIN
 
@@ -24,11 +24,6 @@ SAMPLE_STATE = {
     "sunset_minutes": 21 * 60 + 30,
     "transition_minutes": 60,
 }
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
 
 
 @pytest.fixture(autouse=True)
