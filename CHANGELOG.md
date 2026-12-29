@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0b4 (test release)
 
 ### Added
 - **Reconfigure** in the menu of the entry corrects the heater model without removing the integration.
