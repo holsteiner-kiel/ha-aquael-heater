@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aquael_heater.const import CONF_ADDRESS, DOMAIN
 
@@ -24,11 +24,6 @@ SAMPLE_STATE = {
     "sunset_minutes": 21 * 60 + 30,
     "transition_minutes": 60,
 }
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
 
 
 @pytest.fixture(autouse=True)
@@ -77,4 +72,6 @@ def mock_client():
         client.read_state = AsyncMock(return_value=dict(SAMPLE_STATE))
         client.read_status_json = AsyncMock(return_value='{"mac": "AA:BB:CC:DD:EE:FF", "t": 25.2}')
         client.connections_opened = 1
+        client.summary_mode = "active"
+        client.read_summary_comparison = AsyncMock(return_value={"available": True, "mismatches": []})
         yield client

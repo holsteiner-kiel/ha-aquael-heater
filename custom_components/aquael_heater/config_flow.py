@@ -195,6 +195,36 @@ class AquaelConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Correct the heater model; the address identifies the entry and stays."""
+        entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                entry, data_updates={CONF_MODEL: user_input[CONF_MODEL]}
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MODEL, default=entry.data.get(CONF_MODEL, MODEL_FLOW)
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(SUPPORTED_MODELS),
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=schema,
+            description_placeholders={"address": entry.data[CONF_ADDRESS]},
+        )
+
     async def _async_refresh_discovered_devices(self) -> None:
         # HA keeps scanning continuously; the advertisements it has seen are enough.
         self._discovered_devices = {

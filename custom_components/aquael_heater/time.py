@@ -11,6 +11,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 def minutes_to_time(minutes: int | None) -> time | None:
     if minutes is None:
@@ -43,14 +46,12 @@ TIMES: tuple[AquaelTimeEntityDescription, ...] = (
         key="sunrise",
         translation_key="sunrise",
         value_key="sunrise_minutes",
-        icon="mdi:weather-sunset-up",
         setter=_set_sunrise,
     ),
     AquaelTimeEntityDescription(
         key="sunset",
         translation_key="sunset",
         value_key="sunset_minutes",
-        icon="mdi:weather-sunset-down",
         setter=_set_sunset,
     ),
 )

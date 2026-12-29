@@ -7,13 +7,16 @@ import logging
 import time
 from typing import Any
 
+from bleak.exc import BleakError
+
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .ble import AquaelBluetoothClient
+from .ble import AquaelBluetoothClient, AquaelBluetoothError
 from .const import (
     CONF_ADDRESS,
     CONF_MODEL,
@@ -175,7 +178,17 @@ class AquaelDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         tolerance: float | None = None,
     ) -> None:
         """Write a value to the heater and refresh state directly afterwards."""
-        await write_call()
+        try:
+            await write_call()
+        except (AquaelBluetoothError, BleakError, TimeoutError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_failed",
+                translation_placeholders={
+                    "device": self.device_name,
+                    "error": str(err) or type(err).__name__,
+                },
+            ) from err
 
         last_error: Exception | None = None
         latest_data: dict[str, Any] | None = None

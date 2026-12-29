@@ -11,18 +11,25 @@
       "local_name": "Ultra Heater BT"
     }
   ],
+  "categories": [
+    "pets"
+  ],
   "codeowners": [
     "@holsteiner-kiel"
   ],
   "config_flow": true,
+  "connectivity": [
+    "bluetooth"
+  ],
   "dependencies": [
     "bluetooth_adapters"
   ],
   "documentation": "https://github.com/holsteiner-kiel/ha-aquael-heater",
+  "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/holsteiner-kiel/ha-aquael-heater/issues",
   "requirements": [
     "bleak-retry-connector>=4.4.3"
   ],
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

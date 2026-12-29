@@ -6,6 +6,5 @@ Repository assets:
 
 - `docs/banner.svg` - README banner using the inline flow heater concept.
 - `docs/icon-flow.svg` - documentation/source SVG for the Flow Heater icon concept.
-- `custom_components/aquael_heater/brand/icon-flow.svg` - source SVG next to the Home Assistant brand icon.
 
-Home Assistant currently uses `custom_components/aquael_heater/brand/icon.png` for the local integration icon.
+Home Assistant uses `icon.png` (256x256) and `icon@2x.png` (512x512) in `custom_components/aquael_heater/brand/`. Other files in that folder make the catalog check fail.

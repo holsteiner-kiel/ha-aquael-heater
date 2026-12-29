@@ -11,6 +11,9 @@ from .const import MAX_TEMP_C, MIN_TEMP_C, TEMP_STEP
 from . import AquaelConfigEntry
 from .entity import AquaelEntity
 
+# All writes share one Bluetooth connection.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -33,7 +36,10 @@ class AquaelHeaterClimate(AquaelEntity, ClimateEntity):
         super().__init__(coordinator, entry, "climate")
         self._attr_name = None
         self._attr_translation_key = "heater"
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        if _HAS_NATIVE_TEMPERATURES:
+            self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_min_temp = MIN_TEMP_C
         self._attr_max_temp = MAX_TEMP_C
         self._attr_target_temperature_step = TEMP_STEP

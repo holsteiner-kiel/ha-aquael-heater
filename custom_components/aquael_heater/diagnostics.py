@@ -27,6 +27,13 @@ async def async_get_config_entry_diagnostics(
         status_json = None
         status_error = type(err).__name__
 
+    # Values read individually and via the summary characteristics, side by side.
+    summary_mode = coordinator.client.summary_mode
+    try:
+        comparison = await coordinator.client.read_summary_comparison()
+    except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+        comparison = {"error": type(err).__name__}
+
     return {
         "entry": {
             "title": entry.title,
@@ -37,4 +44,5 @@ async def async_get_config_entry_diagnostics(
         "data_is_stale": coordinator.data_is_stale,
         "ble_connections_opened": coordinator.client.connections_opened,
         "status_characteristic": {"raw": status_json, "error": status_error},
+        "summary_reads": {"mode": summary_mode, **comparison},
     }

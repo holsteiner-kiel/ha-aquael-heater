@@ -4,7 +4,7 @@
 
 Home Assistant custom integration for the **Aquael Flow Heater BT** and **Aquael Ultra Heater (Pro) BT** using Home Assistant Bluetooth and ESPHome Bluetooth Proxy.
 
-> Based on community testing and reverse-engineered BLE/GATT characteristics; tested with an Aquael Flow Heater BT and an Aquael Ultra Heater Pro BT. Requires Home Assistant 2025.2 or newer.
+> Based on community testing and reverse-engineered BLE/GATT characteristics; tested with an Aquael Flow Heater BT and an Aquael Ultra Heater Pro BT. Requires Home Assistant 2025.3 or newer.
 
 ## Features
 
@@ -29,17 +29,16 @@ bluetooth_proxy:
   active: true
 ```
 
-## Installation via HACS custom repository
+<!-- ha-marketplace:exclude-start -->
+## Installation
 
-1. Open HACS
-2. Go to **Integrations**
-3. Open the three-dot menu
-4. Choose **Custom repositories**
-5. Add this repository URL
-6. Category: **Integration**
-7. Install **Aquael Heater**
-8. Restart Home Assistant
-9. Add the integration from **Settings → Devices & services**
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=holsteiner-kiel&repository=ha-aquael-heater&category=integration)
+
+1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also add `https://github.com/holsteiner-kiel/ha-aquael-heater` there by hand, with type **Integration**.
+2. Install **Aquael Heater**
+3. Restart Home Assistant if you are asked to
+4. Add the integration from **Settings → Devices & services**
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
@@ -56,6 +55,8 @@ The model is detected from the advertised name. If discovery does not find the d
 AA:BB:CC:DD:EE:FF
 ```
 
+If the wrong model was selected, change it with **Reconfigure** in the menu of the entry.
+
 ## Entities
 
 Enabled by default:
@@ -71,6 +72,9 @@ Configuration entities:
 - `number` - Maximum power
 - `number` - Temperature calibration
 - `number` - Transition duration
+- `switch` - Heating alarm (if provided by the heater)
+- `switch` - Sound (if provided by the heater)
+- `select` - Display unit (if provided by the heater)
 
 Disabled by default:
 
@@ -84,10 +88,14 @@ Support for the Ultra Heater (Pro) BT was contributed and tested on real hardwar
 
 ## Status
 
-- HACS custom repository installation, Bluetooth discovery and manual setup: tested
+- Installation as a custom repository, Bluetooth discovery and manual setup: tested
 - Climate, number, select and time entities: tested on Flow Heater BT and Ultra Heater Pro BT
 - Automated test suite in CI (config flow, setup, entities, BLE session, both models)
 
 ## Diagnostics
 
 **Settings → Devices & services → Aquael Heater → ⋮ → Download diagnostics** contains the current state, the number of Bluetooth connections opened since start and the raw status characteristic of the heater (Bluetooth addresses redacted). Please attach it to bug reports.
+
+## Removal
+
+Open **Settings → Devices & services → Aquael Heater**, choose **Delete** in the menu of the entry, then remove the repository in the Marketplace. The heater keeps its settings.

@@ -20,6 +20,13 @@
           "address": "BLE address",
           "model": "Heater model"
         }
+      },
+      "reconfigure": {
+        "title": "Aquael Heater",
+        "description": "Select the model of the heater with the address {address}.",
+        "data": {
+          "model": "Heater model"
+        }
       }
     },
     "error": {
@@ -27,7 +34,8 @@
     },
     "abort": {
       "already_configured": "This Aquael heater is already configured.",
-      "already_in_progress": "Setup for this Aquael heater is already in progress."
+      "already_in_progress": "Setup for this Aquael heater is already in progress.",
+      "reconfigure_successful": "The heater was reconfigured."
     }
   },
   "options": {
@@ -68,6 +76,13 @@
           "fixed": "Fixed",
           "day_night": "Day/night"
         }
+      },
+      "display_unit": {
+        "name": "Display unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
       }
     },
     "sensor": {
@@ -87,12 +102,25 @@
       "connectivity": {
         "name": "Connectivity"
       }
+    },
+    "switch": {
+      "alarm": {
+        "name": "Heating alarm"
+      },
+      "sound": {
+        "name": "Sound"
+      }
     }
   },
   "issues": {
     "ble_unavailable": {
       "title": "Aquael Heater is not reachable",
       "description": "Home Assistant cannot currently read {device} over Bluetooth. Check that the heater is powered, nearby Bluetooth proxies are available, and the BLE connection is not blocked. Last error: {error}"
+    }
+  },
+  "exceptions": {
+    "write_failed": {
+      "message": "Could not change the setting on {device}: {error}"
     }
   }
 }
