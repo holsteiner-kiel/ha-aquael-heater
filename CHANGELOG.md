@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0b3 (test release)
+
+### Changed
+- The temperature calibration is an input field instead of a slider, so it is not changed by accident. A wrong calibration makes the heater heat to the wrong temperature.
+
 ## 0.5.0b2 (test release)
 
 ### Added

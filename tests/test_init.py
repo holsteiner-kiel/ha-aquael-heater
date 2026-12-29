@@ -30,6 +30,8 @@ async def test_setup_creates_entities_and_unloads(hass, config_entry, mock_clien
 
     assert hass.states.get(entity_id(hass, "select", "mode")).state == "day_night"
     assert hass.states.get(entity_id(hass, "number", "max_power")).state == "200.0"
+    calibration = hass.states.get(entity_id(hass, "number", "temperature_calibration"))
+    assert calibration.attributes["mode"] == "box"
     assert hass.states.get(entity_id(hass, "time", "sunset")).state == "21:30:00"
     assert hass.states.get(entity_id(hass, "binary_sensor", "connectivity")).state == "on"
 
