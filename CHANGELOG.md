@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0b2 (test release)
+
+### Added
+- Switches for the heating alarm and the sound, and a select for the temperature unit shown on the heater. Climate and number entities keep using the units configured in Home Assistant. The characteristics were documented by @maros22 in [aquael-ultramax-bt](https://github.com/maros22/aquael-ultramax-bt).
+- These entities only appear if the heater provides the setting. They are read at startup, after a change and every 10 minutes, so changes made in the Aquael app can take that long to show up.
+
+### Confirmed
+- The summary reads from 0.5.0b1 work on a Flow Heater BT, including after a setting change.
+
 ## 0.5.0b1 (test release)
 
 ### Changed

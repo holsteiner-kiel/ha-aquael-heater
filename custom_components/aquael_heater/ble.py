@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from . import const
 from .const import (
     DEFAULT_NAME,
+    DISPLAY_UNITS,
     MODE_DAY_NIGHT,
     MODE_FIXED,
     MODEL_FLOW,
@@ -34,6 +35,7 @@ _UUID_KEYS = (
     "CALIBRATION", "CURRENT_TEMP_CORRECTED", "CURRENT_TEMP_RAW",
     "SUNRISE", "SUNSET", "TRANSITION_MINUTES", "STATUS_JSON",
     "HEAT_SUMMARY", "SCHEDULE_SUMMARY",
+    "DISPLAY_UNIT", "SOUND", "ALARM",
 )
 
 # GATT characteristics per model (Ultra support contributed by
@@ -102,6 +104,20 @@ def mode_to_device(mode: str) -> bytes:
     raise ValueError(f"Unsupported Aquael mode: {mode}")
 
 
+def _strict_flag(data: bytes) -> int:
+    if bytes(data) not in (b"\x00", b"\x01"):
+        raise ValueError(f"Unexpected flag payload: {bytes(data).hex(' ')}")
+    return data[0]
+
+
+def device_to_unit(data: bytes) -> str:
+    return DISPLAY_UNITS[_strict_flag(data)]
+
+
+def unit_to_device(unit: str) -> bytes:
+    return bytes([DISPLAY_UNITS.index(unit)])
+
+
 def device_to_minutes(data: bytes) -> int:
     return u32le_to_int(data) // 60
 
@@ -165,6 +181,18 @@ SUMMARY_ACTIVE = "active"
 SUMMARY_DISABLED = "disabled"
 SUMMARY_MAX_FAILED_CHECKS = 3
 
+# Settings not every heater may offer: state key -> (characteristic, decoder).
+OPTIONAL_SETTINGS = {
+    "display_unit": ("DISPLAY_UNIT", device_to_unit),
+    "sound": ("SOUND", lambda data: bool(_strict_flag(data))),
+    "alarm": ("ALARM", lambda data: bool(_strict_flag(data))),
+}
+# They rarely change, so they are not part of every poll. After a write they
+# are read on every refresh for a short time, to verify the new value.
+OPTIONAL_REFRESH_SECONDS = 600
+OPTIONAL_VERIFY_SECONDS = 15
+OPTIONAL_READ_TIMEOUT = 5
+
 # Keep the GATT connection briefly after an operation, so a write and its
 # verification reads share one connection. Long enough for the write/verify
 # sequence, short enough not to occupy a Bluetooth proxy slot between polls.
@@ -189,6 +217,9 @@ class AquaelBluetoothClient:
         self.connections_opened = 0
         self.summary_mode = SUMMARY_UNVERIFIED
         self._summary_failed_checks = 0
+        self._optional: dict[str, Any] = {}
+        self._optional_next_read = 0.0
+        self._optional_verify_until = 0.0
 
     def _ble_device(self):
         ble_device = bluetooth.async_ble_device_from_address(
@@ -345,8 +376,30 @@ class AquaelBluetoothClient:
             self.model, self._summary_failed_checks, SUMMARY_MAX_FAILED_CHECKS, problem,
         )
 
+    async def _refresh_optional(self, client) -> None:
+        """Read the optional settings when due; never raises."""
+        now = time.monotonic()
+        if now < self._optional_next_read and now >= self._optional_verify_until:
+            return
+        self._optional_next_read = now + OPTIONAL_REFRESH_SECONDS
+        for key, (uuid_key, decode) in OPTIONAL_SETTINGS.items():
+            uuid = self._uuids[uuid_key]
+            try:
+                if client.services.get_characteristic(uuid) is None:
+                    self._optional.pop(key, None)
+                    continue
+                async with asyncio.timeout(OPTIONAL_READ_TIMEOUT):
+                    self._optional[key] = decode(await client.read_gatt_char(uuid))
+            except Exception as err:  # noqa: BLE001 - must not hide a valid state
+                _LOGGER.debug("Optional Aquael setting %s not readable: %r", key, err)
+
     async def read_state(self) -> dict[str, Any]:
         async def read(client) -> dict[str, Any]:
+            state = await read_core(client)
+            await self._refresh_optional(client)
+            return {**state, **self._optional}
+
+        async def read_core(client) -> dict[str, Any]:
             if self.summary_mode == SUMMARY_ACTIVE:
                 # Any failure below makes the next read start with a new check.
                 self.summary_mode = SUMMARY_UNVERIFIED
@@ -442,3 +495,16 @@ class AquaelBluetoothClient:
 
     async def set_transition_minutes(self, minutes: int) -> None:
         await self.write_char(self._uuids["TRANSITION_MINUTES"], minutes_to_device(minutes))
+
+    async def _write_optional(self, uuid_key: str, payload: bytes) -> None:
+        await self.write_char(self._uuids[uuid_key], payload)
+        self._optional_verify_until = time.monotonic() + OPTIONAL_VERIFY_SECONDS
+
+    async def set_display_unit(self, unit: str) -> None:
+        await self._write_optional("DISPLAY_UNIT", unit_to_device(unit))
+
+    async def set_sound(self, enabled: bool) -> None:
+        await self._write_optional("SOUND", bytes([1 if enabled else 0]))
+
+    async def set_alarm(self, enabled: bool) -> None:
+        await self._write_optional("ALARM", bytes([1 if enabled else 0]))

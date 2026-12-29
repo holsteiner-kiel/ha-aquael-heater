@@ -111,3 +111,40 @@ async def test_ultra_entry_uses_ultra_model(hass, mock_client):
     device = dr.async_get(hass).async_get_device(identifiers={("aquael_heater", "11:22:33:44:55:66")})
     assert device.name == "Aquael Ultra Heater BT"
     assert device.model == "Ultra Heater BT"
+
+
+OPTIONAL = {"display_unit": "celsius", "sound": False, "alarm": True}
+
+
+async def test_optional_entities_only_exist_when_reported(hass, config_entry, mock_client):
+    await setup(hass, config_entry)
+    assert entity_id(hass, "switch", "alarm") is None
+    assert entity_id(hass, "select", "display_unit") is None
+
+    mock_client.read_state.return_value = {**SAMPLE_STATE, **OPTIONAL}
+    for _ in range(2):
+        await config_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert hass.states.get(entity_id(hass, "switch", "alarm")).state == "on"
+    assert hass.states.get(entity_id(hass, "switch", "sound")).state == "off"
+    assert hass.states.get(entity_id(hass, "select", "display_unit")).state == "celsius"
+
+
+async def test_optional_settings_are_written(hass, config_entry, mock_client):
+    state = {**SAMPLE_STATE, **OPTIONAL}
+    mock_client.read_state.side_effect = lambda: dict(state)
+    mock_client.set_alarm.side_effect = lambda value: state.update(alarm=value)
+    mock_client.set_sound.side_effect = lambda value: state.update(sound=value)
+    mock_client.set_display_unit.side_effect = lambda value: state.update(display_unit=value)
+    await setup(hass, config_entry)
+
+    alarm, sound = (entity_id(hass, "switch", key) for key in ("alarm", "sound"))
+    unit = entity_id(hass, "select", "display_unit")
+    await hass.services.async_call("switch", "turn_off", {"entity_id": alarm}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sound}, blocking=True)
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": unit, "option": "fahrenheit"}, blocking=True,
+    )
+    assert hass.states.get(alarm).state == "off"
+    assert hass.states.get(sound).state == "on"
+    assert hass.states.get(unit).state == "fahrenheit"

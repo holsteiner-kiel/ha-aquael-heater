@@ -71,6 +71,9 @@ Configuration entities:
 - `number` - Maximum power
 - `number` - Temperature calibration
 - `number` - Transition duration
+- `switch` - Heating alarm (if provided by the heater)
+- `switch` - Sound (if provided by the heater)
+- `select` - Display unit (if provided by the heater)
 
 Disabled by default:
 

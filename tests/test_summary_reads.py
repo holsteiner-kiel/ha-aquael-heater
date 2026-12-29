@@ -42,14 +42,19 @@ class Heater:
         }
         self.overrides = {}
         self.has_summaries = True
+        self.has_optional = False
         self.reads = []
         self.client = MagicMock(is_connected=True)
         self.client.read_gatt_char = AsyncMock(side_effect=self.read)
         self.client.write_gatt_char = AsyncMock(side_effect=self.write)
         self.client.disconnect = AsyncMock()
         self.client.services.get_characteristic.side_effect = (
-            lambda uuid: object() if self.has_summaries else None
+            self.characteristic
         )
+
+    def characteristic(self, uuid):
+        optional = self.key(uuid) in ("DISPLAY_UNIT", "SOUND", "ALARM")
+        return object() if (self.has_optional if optional else self.has_summaries) else None
 
     def key(self, uuid):
         return next(key for key, value in self.uuids.items() if value == uuid)
@@ -168,3 +173,43 @@ async def test_comparison_for_diagnostics(setup):
 
     heater.has_summaries = False
     assert (await client.read_summary_comparison())["available"] is False
+
+
+@pytest.fixture
+async def optional_setup(setup):
+    heater, client = setup
+    heater.has_optional = True
+    heater.values |= {"DISPLAY_UNIT": b"\x01", "SOUND": b"\x00", "ALARM": b"\x01"}
+    return heater, client
+
+
+OPTIONAL = {"display_unit": "celsius", "sound": False, "alarm": True}
+
+
+async def test_optional_settings_are_not_read_on_every_poll(optional_setup):
+    heater, client = optional_setup
+    assert await client.read_state() == {**STATE, **OPTIONAL}
+    heater.take_reads()
+    assert await client.read_state() == {**STATE, **OPTIONAL}
+    assert len(heater.take_reads()) == 3
+
+
+async def test_optional_write_is_read_back(optional_setup):
+    heater, client = optional_setup
+    await client.read_state()
+    await client.set_display_unit("fahrenheit")
+    await client.set_sound(True)
+    await client.set_alarm(False)
+    # Also when the heater reports the old value first.
+    heater.overrides["SOUND"] = b"\x00"
+    assert (await client.read_state())["sound"] is False
+    heater.overrides.clear()
+    state = await client.read_state()
+    assert (state["display_unit"], state["sound"], state["alarm"]) == ("fahrenheit", True, False)
+
+
+@pytest.mark.parametrize("bad", [TimeoutError(), b"\x02", b""])
+async def test_bad_optional_setting_does_not_hide_the_state(optional_setup, bad):
+    heater, client = optional_setup
+    heater.overrides["SOUND"] = bad
+    assert await client.read_state() == {**STATE, "display_unit": "celsius", "alarm": True}

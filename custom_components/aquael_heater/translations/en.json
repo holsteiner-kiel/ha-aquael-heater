@@ -68,6 +68,13 @@
           "fixed": "Fixed",
           "day_night": "Day/night"
         }
+      },
+      "display_unit": {
+        "name": "Display unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
       }
     },
     "sensor": {
@@ -86,6 +93,14 @@
     "binary_sensor": {
       "connectivity": {
         "name": "Connectivity"
+      }
+    },
+    "switch": {
+      "alarm": {
+        "name": "Heating alarm"
+      },
+      "sound": {
+        "name": "Sound"
       }
     }
   },

@@ -68,6 +68,13 @@
           "fixed": "Fest",
           "day_night": "Tag/Nacht"
         }
+      },
+      "display_unit": {
+        "name": "Anzeigeeinheit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
       }
     },
     "sensor": {
@@ -86,6 +93,14 @@
     "binary_sensor": {
       "connectivity": {
         "name": "Erreichbarkeit"
+      }
+    },
+    "switch": {
+      "alarm": {
+        "name": "Heizalarm"
+      },
+      "sound": {
+        "name": "Signalton"
       }
     }
   },
