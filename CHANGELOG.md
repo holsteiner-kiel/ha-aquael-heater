@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- The README says that heating alarm, sound and display unit are not yet confirmed on an Ultra Heater, and describes the installation from the catalog.
+
 ## 0.5.0
 
 ### Added
