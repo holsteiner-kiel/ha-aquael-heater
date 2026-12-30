@@ -34,7 +34,7 @@ bluetooth_proxy:
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=holsteiner-kiel&repository=ha-aquael-heater&category=integration)
 
-1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also add `https://github.com/holsteiner-kiel/ha-aquael-heater` there by hand, with type **Integration**.
+1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also search for **Aquael Heater** there.
 2. Install **Aquael Heater**
 3. Restart Home Assistant if you are asked to
 4. Add the integration from **Settings → Devices & services**
@@ -76,6 +76,8 @@ Configuration entities:
 - `switch` - Sound (if provided by the heater)
 - `select` - Display unit (if provided by the heater)
 
+Heating alarm, sound and display unit are not yet confirmed on an Ultra Heater. Their Bluetooth characteristics are assumed by analogy with the Flow Heater. If you own an Ultra Heater, please report in an issue whether they appear and work.
+
 Disabled by default:
 
 - `sensor` - Raw temperature
@@ -89,7 +91,8 @@ Support for the Ultra Heater (Pro) BT was contributed and tested on real hardwar
 ## Status
 
 - Installation as a custom repository, Bluetooth discovery and manual setup: tested
-- Climate, number, select and time entities: tested on Flow Heater BT and Ultra Heater Pro BT
+- Climate, number, mode and time entities: tested on Flow Heater BT and Ultra Heater Pro BT
+- Heating alarm, sound and display unit: not yet confirmed on an Ultra Heater
 - Automated test suite in CI (config flow, setup, entities, BLE session, both models)
 
 ## Diagnostics
